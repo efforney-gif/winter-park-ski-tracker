@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07111f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="WP Ski" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>Winter Park Ski Tracker â€” Live Mountain Map, Run Colors &amp; Lift Waits</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP MOUNTAIN CONDITIONS HEADER -->
+    <header class="top-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">â›·</div>
+        <div class="brand-text">
+          <h1>Winter Park Ski Tracker</h1>
+          <span><i class="live-dot"></i> Winter Park &amp; Mary Jane, CO Â· 9,000'â€“12,060'</span>
+        </div>
+      </div>
+
+      <div class="conditions-strip" aria-label="Winter Park live mountain conditions">
+        <div class="cond-chip snow"><span>â„ Snow</span><strong id="cond-snow">8" / 24h</strong></div>
+        <div class="cond-chip"><span>Base</span><strong id="cond-base">69"</strong></div>
+        <div class="cond-chip"><span>ðŸŒ¡</span><strong id="cond-temp">17Â°F Summit</strong></div>
+        <div class="cond-chip lifts"><span>ðŸš¡ Lifts</span><strong id="cond-lifts">14/15 Open</strong></div>
+        <div class="cond-chip"><span>â±</span><strong id="cond-avg-wait">6m Avg Wait</strong></div>
+      </div>
+
+      <div class="header-actions">
+        <div class="search-wrap">
+          <span class="search-icon">ðŸ”</span>
+          <input id="global-search" class="search-input" type="search" placeholder="Search runs, lifts, lodges..." autocomplete="off" />
+          <div id="search-dropdown" class="search-dropdown"></div>
+        </div>
+        <button id="btn-share-app" class="icon-btn" title="Share app & invite ski group">
+          ðŸ“¤ <span class="install-btn-label">Share</span>
+        </button>
+        <button id="btn-install-app" class="icon-btn install-cta" title="Install on iPhone or Android">
+          ðŸ“± <span class="install-btn-label">Install App</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN SPLIT WORKSPACE -->
+    <main class="workspace">
+      <!-- LEFT TELEMETRY, LIFT WAITS & RUNS SIDEBAR -->
+      <aside id="sidebar" class="sidebar">
+        <button id="mobile-drawer-btn" class="mobile-drawer-btn" aria-label="Toggle telemetry drawer">
+          <span class="drawer-handle"></span>
+        </button>
+
+        <nav class="sidebar-tabs" role="tablist">
+          <button class="tab-btn active" data-tab="track" role="tab">ðŸ“ Track</button>
+          <button class="tab-btn" data-tab="lifts" role="tab">â± Waits <span id="tab-lifts-pill" class="tab-pill">6m</span></button>
+          <button class="tab-btn" data-tab="group" role="tab">ðŸ‘¥ Group <span id="tab-group-pill" class="tab-pill">3/4</span></button>
+          <button class="tab-btn" data-tab="runs" role="tab">ðŸŽ¿ Runs</button>
+        </nav>
+
+        <!-- TAB 1: LIVE GPS / SKI TRACKER -->
+        <section id="pane-track" class="tab-pane active">
+          <div class="panel-card">
+            <div class="card-header">
+              <span class="card-title">Tracking Mode</span>
+              <span style="font-size:11px;color:#38bdf8;font-weight:700;" id="stat-runs-summary">0 runs Â· 0 lifts</span>
+            </div>
+
+            <div class="segmented">
+              <button id="mode-sim-btn" class="seg-btn active">ðŸ” Mountain Sim</button>
+              <button id="mode-gps-btn" class="seg-btn">ðŸ“¡ Live GPS</button>
+            </div>
+
+            <div id="sim-controls-wrap">
+              <select id="sim-route-select" class="route-select" aria-label="Select ski simulator route"></select>
+            </div>
+
+            <div class="tracker-btn-row">
+              <button id="btn-track-main" class="btn-primary">â–¶ Start Ski Tracking</button>
+              <button id="btn-track-stop" class="btn-secondary" title="Turn off tracking and restore GPS settings" style="display:none;">â¹ Off</button>
+              <button id="btn-track-reset" class="btn-secondary" title="Reset session">â†º</button>
+              <button id="btn-export-gpx" class="btn-secondary" title="Export GPX track">GPX</button>
+            </div>
+
+            <div class="speed-row">
+              <span>Simulator Pace</span>
+              <div class="speed-pills">
+                <button class="mini-pill" data-speed="1">1x</button>
+                <button class="mini-pill active" data-speed="4">4x</button>
+                <button class="mini-pill" data-speed="8">8x</button>
+              </div>
+            </div>
+
+            <div id="gps-banner" class="gps-banner">
+              <div id="gps-banner-msg"></div>
+              <button id="btn-switch-sim">Launch Mountain Simulator</button>
+            </div>
+          </div>
+
+          <!-- GPS PERMISSIONS & AUTO-RESTORE CARD -->
+          <div class="panel-card perm-card">
+            <div class="card-header" style="margin-bottom:8px;">
+              <span class="card-title">ðŸ“¡ GPS &amp; Auto-Restore</span>
+              <span id="perm-status-pill" class="perm-pill standby">GPS STANDBY</span>
+            </div>
+
+            <div class="perm-meta-row">
+              <span>Browser GPS: <strong id="perm-browser-state">Ask / Prompt</strong></span>
+              <button id="btn-open-gps-guide" class="mini-pill active" title="iPhone & Android OS GPS settings guide">OS Guide</button>
+            </div>
+
+            <div class="perm-toggles">
+              <label class="perm-check">
+                <input id="pref-auto-group" type="checkbox" checked />
+                <span>Auto-enable Group sharing while tracking</span>
+              </label>
+              <label class="perm-check">
+                <input id="pref-wake-lock" type="checkbox" checked />
+                <span>Keep screen awake for continuous GPS</span>
+              </label>
+              <label class="perm-check">
+                <input id="pref-auto-restore" type="checkbox" checked />
+                <span>Restore previous settings when tracking turns off</span>
+              </label>
+            </div>
+
+            <div id="perm-restore-note" class="perm-restore-note"></div>
+          </div>
+
+          <!-- LIVE TELEMETRY READOUT -->
+          <div class="panel-card">
+            <div class="activity-now">
+              <div>
+                <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:3px;">Current Location</div>
+                <div id="activity-name" class="activity-name">Ready at Winter Park Base</div>
+              </div>
+              <span id="activity-badge" class="activity-badge">STANDBY</span>
+            </div>
+
+            <div class="telemetry-grid">
+              <div class="stat-box accent">
+                <div class="stat-label">Speed</div>
+                <div class="stat-val"><span id="stat-speed">0</span><span class="stat-unit">mph</span></div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Max Speed</div>
+                <div class="stat-val"><span id="stat-max-speed">0</span><span class="stat-unit">mph</span></div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Elevation</div>
+                <div class="stat-val"><span id="stat-elev">9,000</span><span class="stat-unit">ft</span></div>
+              </div>
+              <div class="stat-box accent">
+                <div class="stat-label">Vertical</div>
+                <div class="stat-val"><span id="stat-vert">0</span><span class="stat-unit">ft</span></div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Distance</div>
+                <div class="stat-val"><span id="stat-dist">0.00</span><span class="stat-unit">mi</span></div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Duration</div>
+                <div class="stat-val" id="stat-time">00:00</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- LIVE ELEVATION PROFILE -->
+          <div class="panel-card">
+            <div class="card-header">
+              <span class="card-title">Live Elevation Profile</span>
+              <span style="font-size:10.5px;color:#94a3b8;"><span style="color:#f59e0b;">â– </span> Lift &nbsp; <span style="color:#38bdf8;">â– </span> Ski</span>
+            </div>
+            <canvas id="elev-canvas" class="elev-canvas"></canvas>
+          </div>
+
+          <!-- SESSION RUN LOG -->
+          <div class="panel-card">
+            <div class="card-header">
+              <span class="card-title">Session Run &amp; Lift Log</span>
+              <span style="font-size:11px;color:#64748b;">Auto-detected</span>
+            </div>
+            <div id="run-log-list" class="run-log-list">
+              <div class="empty-state">Completed runs &amp; lift rides will appear here automatically.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: LIVE LIFT LINE WAITS -->
+        <section id="pane-lifts" class="tab-pane">
+          <div class="lift-summary-grid">
+            <div class="stat-box">
+              <div class="stat-label">Open Lifts</div>
+              <div class="stat-val" id="lifts-open-val" style="color:#86efac;">14/15</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Avg Wait</div>
+              <div class="stat-val" id="lifts-avg-val" style="color:#fde68a;">6m</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Shortest</div>
+              <div class="stat-val" id="lifts-shortest-val" style="color:#38bdf8;">2m</div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-header">
+              <span class="card-title">Beat The Crowds</span>
+              <button id="btn-refresh-waits" class="mini-pill active">â†» Refresh</button>
+            </div>
+            <div id="crowd-tips-wrap"></div>
+          </div>
+
+          <div class="lift-filter-row">
+            <select id="lift-territory-filter" aria-label="Filter lifts by territory"></select>
+            <select id="lift-sort-select" aria-label="Sort lifts">
+              <option value="wait-asc">Shortest Wait First</option>
+              <option value="wait-desc">Longest Wait First</option>
+              <option value="name">A â€“ Z</option>
+            </select>
+          </div>
+
+          <div id="lift-list" class="lift-list"></div>
+        </section>
+
+        <!-- TAB 3: MULTI-GROUP SKI TRACKING & GROUP CHAT -->
+        <section id="pane-group" class="tab-pane">
+          <!-- MULTI-GROUP SWITCHER & CREATE GROUP -->
+          <div class="panel-card">
+            <div class="card-header" style="margin-bottom:7px;">
+              <span class="card-title">Ski Groups</span>
+              <div style="display:flex;gap:5px;">
+                <button id="btn-toggle-new-group" class="report-btn">ï¼‹ New Group</button>
+                <button id="btn-delete-group" class="icon-xs-btn danger" title="Delete current group">âœ•</button>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:6px;align-items:center;">
+              <select id="group-switcher-select" class="route-select" style="margin-bottom:0;flex:1;" aria-label="Select ski group"></select>
+              <button id="btn-copy-group-code" class="mini-pill active" title="Copy group invite code">WP-7429</button>
+            </div>
+
+            <form id="create-group-form" class="create-group-form">
+              <div class="card-title" style="margin-bottom:6px;">Create New Ski Group</div>
+              <input id="new-group-name" class="text-input" type="text" placeholder="Group name (e.g. Family Trip, Powder Crew)" maxlength="32" required />
+              <input id="new-group-first-member" class="text-input" type="text" placeholder="Optional: add first friend (e.g. Sam P.)" maxlength="28" style="margin-top:6px;" />
+              <div class="tracker-btn-row" style="margin-top:8px;">
+                <button type="submit" class="btn-primary" style="padding:8px 12px;font-size:12px;">Create Group</button>
+                <button type="button" id="btn-cancel-new-group" class="btn-secondary" style="padding:8px 10px;">Cancel</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- GROUP SUB-TABS: TRACKING ROSTER vs GROUP CHAT -->
+          <div class="segmented" style="margin-bottom:0;flex-shrink:0;">
+            <button id="subtab-roster-btn" class="seg-btn active">ðŸ‘¥ Skiers &amp; Tracking</button>
+            <button id="subtab-chat-btn" class="seg-btn">ðŸ’¬ Group Chat <span id="chat-unread-pill" class="tab-pill" style="display:none;margin-left:4px;">0</span></button>
+          </div>
+
+          <!-- SUB-VIEW A: GROUP ROSTER & ON/OFF TRACKING -->
+          <div id="group-view-roster" class="group-subview active">
+            <div class="panel-card">
+              <div class="group-master-row">
+                <div>
+                  <div style="font-size:13.5px;font-weight:800;color:#f8fafc;">Group Tracking</div>
+                  <div id="group-master-sub" style="font-size:11px;color:#94a3b8;margin-top:2px;">3 of 4 skiers sharing live location</div>
+                </div>
+                <label class="switch" title="Turn all group tracking on or off">
+                  <input id="group-master-toggle" type="checkbox" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+
+              <div class="group-toolbar">
+                <label class="group-check">
+                  <input id="group-trails-toggle" type="checkbox" checked />
+                  <span>Show trails</span>
+                </label>
+                <div style="display:flex;gap:5px;">
+                  <button id="btn-group-all-on" class="mini-pill">All On</button>
+                  <button id="btn-group-all-off" class="mini-pill">All Off</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- GROUP MEETUP POINT -->
+            <div class="panel-card">
+              <div class="card-header" style="margin-bottom:7px;">
+                <span class="card-title">ðŸš© Lodge Meetup Point</span>
+                <button id="btn-clear-meetup" class="mini-pill" style="display:none;">Clear</button>
+              </div>
+              <select id="group-meetup-select" class="route-select" style="margin-bottom:0;" aria-label="Select group meetup point">
+                <option value="">No meetup set â€” pick a lodge...</option>
+                <option value="sunspot">Sunspot Lodge (10,700')</option>
+                <option value="lunch-rock">Lunch Rock (11,200')</option>
+                <option value="snoasis">Snoasis (9,900')</option>
+                <option value="wp-base">Winter Park Village Base (9,000')</option>
+                <option value="mj-base">Mary Jane Base (9,450')</option>
+              </select>
+            </div>
+
+            <!-- GROUP ROSTER WITH PER-PERSON TOGGLES -->
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:0 2px;">
+              <span class="card-title">Group Members</span>
+              <button id="btn-toggle-add-member" class="report-btn">ï¼‹ Add Person</button>
+            </div>
+
+            <!-- ADD PERSON INLINE FORM -->
+            <form id="add-member-form" class="panel-card add-member-form">
+              <div class="card-title" style="margin-bottom:8px;">Add Skier to Group</div>
+              <input id="new-member-name" class="text-input" type="text" placeholder="Skier name (e.g. Alex M.)" maxlength="28" required />
+              <select id="new-member-route" class="route-select" style="margin-top:7px;margin-bottom:8px;" aria-label="Starting territory"></select>
+              <div class="tracker-btn-row">
+                <button type="submit" class="btn-primary" style="padding:8px 12px;font-size:12px;">Add &amp; Track</button>
+                <button type="button" id="btn-cancel-add-member" class="btn-secondary" style="padding:8px 10px;">Cancel</button>
+              </div>
+            </form>
+
+            <div id="group-member-list" class="lift-list"></div>
+          </div>
+
+          <!-- SUB-VIEW B: LIVE GROUP CHAT -->
+          <div id="group-view-chat" class="group-subview chat-subview">
+            <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+
+            <div class="chat-quick-bar" aria-label="Quick ski chat replies">
+              <button type="button" class="quick-chip pin" id="btn-chat-share-pin">ðŸ“ Share My Pin</button>
+              <button type="button" class="quick-chip" data-quick-msg="Meet at Lunch Rock in 15?">ðŸš© Lunch Rock</button>
+              <button type="button" class="quick-chip" data-quick-msg="Meet at Sunspot Lodge?">ðŸš© Sunspot</button>
+              <button type="button" class="quick-chip" data-quick-msg="How are the lift lines over there?">â± Line check</button>
+              <button type="button" class="quick-chip" data-quick-msg="Taking a quick coffee break â˜•">â˜• Break</button>
+            </div>
+
+            <form id="chat-form" class="chat-composer">
+              <input id="chat-input" class="text-input" type="text" placeholder="Message your ski group..." autocomplete="off" maxlength="280" />
+              <button type="submit" class="btn-primary chat-send-btn">Send</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- TAB 4: RUNS DIRECTORY BY COLOR -->
+        <section id="pane-runs" class="tab-pane">
+          <div class="lift-filter-row">
+            <select id="run-territory-filter" aria-label="Filter runs by territory"></select>
+            <select id="run-diff-filter" aria-label="Filter runs by color"></select>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#94a3b8;padding:0 2px;">
+            <span>Click any run to inspect &amp; zoom on map</span>
+            <strong id="runs-count-label" style="color:#e2e8f0;">42 runs</strong>
+          </div>
+          <div id="runs-list" class="lift-list"></div>
+        </section>
+      </aside>
+
+      <!-- RIGHT INTERACTIVE MOUNTAIN TRAIL MAP -->
+      <section class="map-stage" aria-label="Winter Park interactive mountain map">
+        <div id="real-map-container" class="real-map-container active"></div>
+        <div id="map-container" class="map-container"></div>
+
+        <!-- FLOATING MAP MODE, TERRITORY & RUN COLOR FILTER BARS -->
+        <div class="map-top-bar">
+          <div class="map-bar-row">
+            <div class="map-mode-switcher" role="group" aria-label="Winter Park map view">
+              <button class="mode-pill active" data-map-mode="real-topo">ðŸ—º Winter Park Ski Map</button>
+              <button class="mode-pill" data-map-mode="real-sat">ðŸ›° Satellite + Pistes</button>
+              <button class="mode-pill" data-map-mode="illustrated">ðŸ” Illustrated Map</button>
+            </div>
+            <div id="territory-bar" class="territory-bar"></div>
+          </div>
+          <div id="difficulty-bar" class="difficulty-bar"></div>
+        </div>
+
+        <!-- FEATURE INSPECTOR CARD -->
+        <div id="inspector-card" class="inspector-card" role="dialog" aria-live="polite"></div>
+
+        <!-- LIFT WAIT LEGEND -->
+        <div class="map-legend">
+          <strong style="color:#f8fafc;">Lift Waits:</strong>
+          <span class="legend-item"><i class="legend-dot" style="background:#22c55e;"></i>0â€“5m</span>
+          <span class="legend-item"><i class="legend-dot" style="background:#f59e0b;"></i>6â€“11m</span>
+          <span class="legend-item"><i class="legend-dot" style="background:#ef4444;"></i>12m+</span>
+          <span class="legend-item"><i class="legend-dot" style="background:#38bdf8;"></i>Groomed</span>
+        </div>
+
+        <!-- MAP CAMERA & LAYER CONTROLS -->
+        <div class="map-controls">
+          <div class="map-ctrl-group">
+            <button id="ctrl-zoom-in" class="map-ctrl-btn" title="Zoom in">+</button>
+            <button id="ctrl-zoom-out" class="map-ctrl-btn" title="Zoom out">âˆ’</button>
+            <button id="ctrl-reset-view" class="map-ctrl-btn" title="Reset mountain view">âŸ²</button>
+          </div>
+          <div class="map-ctrl-group">
+            <button id="ctrl-follow" class="map-ctrl-btn" title="Lock camera to skier">ðŸŽ¯</button>
+            <button id="ctrl-theme" class="map-ctrl-btn" title="Toggle Alpine Day / Night Topo">â—</button>
+            <button id="ctrl-layers" class="map-ctrl-btn" title="Map layers">â˜°</button>
+          </div>
+        </div>
+
+        <!-- LAYER VISIBILITY POPOVER -->
+        <div id="layer-menu" class="layer-menu">
+          <div class="card-title" style="margin-bottom:6px;">Map Layers</div>
+          <label class="layer-row"><span>Lift Line Wait Badges</span><input id="layer-waits" type="checkbox" checked /></label>
+          <label class="layer-row"><span>Groomed Run Markers</span><input id="layer-groomed" type="checkbox" checked /></label>
+          <label class="layer-row"><span>Elevation Contours</span><input id="layer-contours" type="checkbox" checked /></label>
+          <label class="layer-row"><span>My Ski GPS Track</span><input id="layer-track" type="checkbox" checked /></label>
+          <label class="layer-row"><span>Ski Crew Buddies</span><input id="layer-buddies" type="checkbox" checked /></label>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- SHARE & DISTRIBUTE APP MODAL -->
+  <div id="share-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="share-modal-title">ðŸ“¤ Share &amp; Distribute App</h2>
+          <p id="share-modal-sub">Send this app &amp; auto-join link to your Winter Park ski crew</p>
+        </div>
+        <button id="btn-close-share" class="close-x" aria-label="Close">Ã—</button>
+      </div>
+
+      <div class="share-layout">
+        <div class="share-qr-box">
+          <img id="share-qr-img" alt="QR code to open Winter Park Ski Tracker" class="share-qr-img" />
+          <span class="lift-sub" style="text-align:center;">Scan with iPhone or Android camera</span>
+        </div>
+
+        <div class="share-details">
+          <label class="card-title" for="share-url-input" style="display:block;margin-bottom:5px;">Invite Link (Auto-Joins Active Group)</label>
+          <input id="share-url-input" class="text-input" type="url" readonly />
+
+          <div class="tracker-btn-row" style="margin-top:9px;">
+            <button id="btn-native-share" class="btn-primary" style="padding:9px 12px;font-size:12.5px;">ðŸ“¤ Send via Text / AirDrop</button>
+            <button id="btn-copy-share-url" class="btn-secondary">Copy Link</button>
+          </div>
+          <button id="btn-copy-share-msg" class="btn-secondary" style="width:100%;margin-top:7px;">ðŸ“‹ Copy Ready-to-Send Crew Invite Message</button>
+        </div>
+      </div>
+
+      <div id="share-localhost-note" class="install-host-note" style="margin-top:12px;border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.1);display:none;">
+        <strong>ðŸš€ Ready to Distribute Publicly?</strong> You're currently previewing on <code>localhost</code>. To send a link that works on everyone's phone, drag the included <code>dist/web</code> folder (or <code>dist/winter-park-ski-tracker-release.zip</code>) onto <strong>Netlify Drop</strong> (<code>app.netlify.com/drop</code>) or <strong>Cloudflare Pages</strong> for a free instant <code>https://</code> URL â€” see <code>DEPLOY.md</code>.
+      </div>
+    </div>
+  </div>
+
+  <!-- INSTALL ON IPHONE & ANDROID MODAL -->
+  <div id="install-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <img src="icon-192.png" alt="WP Ski icon" class="modal-app-icon" />
+          <div>
+            <h2 id="install-modal-title">Install on iPhone &amp; Android</h2>
+            <p id="install-status-sub">Full-screen ski app with offline maps &amp; live GPS</p>
+          </div>
+        </div>
+        <button id="btn-close-install" class="close-x" aria-label="Close">Ã—</button>
+      </div>
+
+      <div id="native-install-banner" class="install-native-box" style="display:none;">
+        <div>
+          <strong>Ready for 1-Tap Install!</strong>
+          <div class="lift-sub">Install Winter Park Ski Tracker directly to your Android home screen.</div>
+        </div>
+        <button id="btn-trigger-native-install" class="btn-primary">Install Now</button>
+      </div>
+
+      <div class="install-grid">
+        <div class="install-os-card" id="card-ios">
+          <div class="os-title">ðŸŽ iPhone / iPad (Safari)</div>
+          <ol class="install-steps">
+            <li>Open this app's <strong>HTTPS link</strong> in <strong>Safari</strong>.</li>
+            <li>Tap the <strong>Share</strong> icon (<strong>âŽ‹</strong>) at the bottom of Safari.</li>
+            <li>Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
+          </ol>
+        </div>
+
+        <div class="install-os-card" id="card-android">
+          <div class="os-title">ðŸ¤– Android (Chrome / Edge)</div>
+          <ol class="install-steps">
+            <li>Open this app's <strong>HTTPS link</strong> in <strong>Chrome</strong>.</li>
+            <li>Tap <strong>Install Now</strong> above, or tap the <strong>â‹® Menu</strong> in Chrome.</li>
+            <li>Tap <strong>Install app</strong> / <strong>Add to Home screen</strong> to install natively.</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="install-host-note">
+        <strong>ðŸ” Tip for Real GPS on the Mountain:</strong>
+        Both iPhone Safari and Android Chrome require <strong>HTTPS</strong> to enable live GPS tracking and offline app installation. Drag this project folder onto <strong>Netlify Drop</strong> (<code>app.netlify.com/drop</code>), <strong>Cloudflare Pages</strong>, or <strong>GitHub Pages</strong> for a free instant HTTPS URL you can open &amp; install on any phone!
+      </div>
+    </div>
+  </div>
+
+  <!-- IPHONE & ANDROID OS GPS PERMISSIONS GUIDE MODAL -->
+  <div id="gps-guide-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gps-guide-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="gps-guide-title">ðŸ“¡ GPS Permissions &amp; OS Limits</h2>
+          <p>How tracking ON/OFF handles GPS on iPhone &amp; Android</p>
+        </div>
+        <button id="btn-close-gps-guide" class="close-x" aria-label="Close">Ã—</button>
+      </div>
+
+      <div class="install-host-note" style="margin-bottom:12px;border-color:rgba(56,189,248,0.4);">
+        <strong>Automatic Inside This App:</strong> Turning tracking <strong>ON</strong> activates high-accuracy GPS, Screen Wake Lock, and group location sharing (saving a snapshot first). Turning tracking <strong>OFF</strong> immediately stops all GPS hardware listeners, releases Wake Lock, and restores your previous app settings.
+      </div>
+
+      <div class="install-host-note" style="margin-bottom:12px;border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.1);">
+        <strong>Important iOS &amp; Android Security Rule:</strong> Apple iOS and Google Android strictly block any app from silently granting itself "Always" background GPS, changing GPS permissions for <em>other</em> apps, or editing OS Settings automatically. To adjust OS-level permissions before/after skiing:
+      </div>
+
+      <div class="install-grid">
+        <div class="install-os-card">
+          <div class="os-title">ðŸŽ iPhone (iOS Settings)</div>
+          <ol class="install-steps">
+            <li>Open <strong>Settings â†’ Privacy &amp; Security â†’ Location Services</strong>.</li>
+            <li>Select <strong>Safari Websites</strong> (or your browser) and set to <strong>While Using</strong> while skiing.</li>
+            <li>After skiing, turn tracking <strong>OFF</strong> in-app; optionally switch back to <strong>Ask Next Time</strong> in Settings.</li>
+          </ol>
+        </div>
+
+        <div class="install-os-card">
+          <div class="os-title">ðŸ¤– Android (App Permissions)</div>
+          <ol class="install-steps">
+            <li>Long-press the <strong>WP Ski</strong> icon â†’ <strong>App info â†’ Permissions â†’ Location</strong>.</li>
+            <li>Allow location while skiing; disable battery optimization for uninterrupted GPS.</li>
+            <li>After skiing, tap <strong>â¹ Off</strong> in-app to stop all GPS watches immediately (or revert OS permission to <strong>Ask every time</strong>).</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="data.js"></script>
+  <script src="lifts.js"></script>
+  <script src="group.js"></script>
+  <script src="realmap.js"></script>
+  <script src="map.js"></script>
+  <script src="tracker.js"></script>
+  <script src="pwa.js"></script>
+  <script src="permissions.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

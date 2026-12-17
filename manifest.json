@@ -1,0 +1,54 @@
+{
+  "id": "./index.html",
+  "name": "Winter Park Ski Tracker",
+  "short_name": "WP Ski",
+  "description": "Live GPS ski tracker, interactive Winter Park Resort mountain maps, official run colors, real-time lift line waits, and multi-person group tracking.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#07111f",
+  "theme_color": "#07111f",
+  "categories": ["sports", "navigation", "travel"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Live Ski Tracking",
+      "short_name": "Track",
+      "url": "./index.html?tab=track",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Lift Line Waits",
+      "short_name": "Lift Waits",
+      "url": "./index.html?tab=lifts",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Ski Group",
+      "short_name": "Group",
+      "url": "./index.html?tab=group",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
