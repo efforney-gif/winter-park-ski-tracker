@@ -124,6 +124,17 @@
       });
       window.WPGroup.init();
     }
+    // Subscribe to Live Winter Park Resort Feed, Open-Meteo Weather & Mountain Time Schedule
+    if (window.WPLiveFeed) {
+      window.WPLiveFeed.onUpdate(() => {
+        renderHeaderConditions();
+        renderLiftsUI(window.WPLifts.getSnapshot());
+        renderRunsDirectory();
+        window.WPMap.refreshLifts();
+        if (window.WPRealMap) window.WPRealMap.refreshLifts();
+      });
+      window.WPLiveFeed.init();
+    }
 
     // Initial renders
     renderTrackerUI(window.WPTracker.state);
@@ -133,13 +144,36 @@
 
   function renderHeaderConditions() {
     const summary = window.WPLifts.getSummary();
+    const lf = window.WPLiveFeed ? window.WPLiveFeed.state : null;
+
     $('cond-snow').textContent = `${RESORT_CONDITIONS.snow24hIn}" / 24h`;
     $('cond-base').textContent = `${RESORT_CONDITIONS.baseDepthIn}"`;
-    $('cond-temp').textContent = `${RESORT_CONDITIONS.tempSummitF}°F Summit`;
+    const windStr = RESORT_CONDITIONS.windMph !== null ? ` · ${RESORT_CONDITIONS.windMph}mph ${RESORT_CONDITIONS.windDir || ''}` : '';
+    $('cond-temp').textContent = `${RESORT_CONDITIONS.tempSummitF}°F Summit${windStr}`;
     $('cond-lifts').textContent = `${summary.openCount}/${summary.totalCount} Open`;
-    $('cond-avg-wait').textContent = `${summary.avgWait}m Avg Wait`;
+
+    const waitStr = summary.openCount === 0
+      ? 'Closed'
+      : summary.avgWait === null ? 'Open' : `${summary.avgWait}m Avg Wait`;
+    $('cond-avg-wait').textContent = waitStr;
+
     const tabPill = $('tab-lifts-pill');
-    if (tabPill) tabPill.textContent = `${summary.avgWait}m`;
+    if (tabPill) {
+      tabPill.textContent = summary.openCount === 0 ? 'Closed' : (summary.avgWait === null ? 'Open' : `${summary.avgWait}m`);
+    }
+
+    const dot = $('live-status-dot');
+    const sub = $('live-header-sub');
+    if (lf && dot && sub) {
+      dot.className = 'live-dot ' + (lf.mode === 'demo' ? 'demo' : (summary.openCount === 0 ? 'closed' : ''));
+      if (lf.mode === 'demo') {
+        sub.textContent = `DEMO MODE · Simulated Peak Day (${lf.mtTimeStr})`;
+      } else if (summary.openCount === 0) {
+        sub.textContent = `Winter Park Closed · ${lf.mtTimeStr} · ${lf.nextOpenStr}`;
+      } else {
+        sub.textContent = `${lf.sourceLabel}${lf.weatherLive ? ' + Live Weather' : ''} · ${lf.mtTimeStr}`;
+      }
+    }
   }
 
   function renderTerritoryBar() {
@@ -547,21 +581,75 @@
       renderLiftsUI(window.WPLifts.getSnapshot());
     });
 
-    $('btn-refresh-waits').addEventListener('click', () => {
-      window.WPLifts.simulateQueueTick();
-      showToast('Lift line waits refreshed from mountain sensors');
+    $('btn-refresh-waits').addEventListener('click', async () => {
+      if (window.WPLiveFeed && window.WPLiveFeed.state.mode === 'live') {
+        await window.WPLiveFeed.refreshLive();
+        showToast('Refreshed live Winter Park weather & lift status');
+      } else {
+        window.WPLifts.simulateQueueTick();
+        showToast('Refreshed Demo Mode lift waits');
+      }
     });
+
+    const btnLive = $('btn-data-live');
+    const btnDemo = $('btn-data-demo');
+    if (btnLive && btnDemo && window.WPLiveFeed) {
+      btnLive.addEventListener('click', async () => {
+        await window.WPLiveFeed.setMode('live');
+        showToast('Switched to Live Winter Park status & weather');
+      });
+      btnDemo.addEventListener('click', async () => {
+        await window.WPLiveFeed.setMode('demo');
+        showToast('Switched to Demo Mode (simulated open ski day)');
+      });
+    }
   }
 
   function renderLiftsUI(snap) {
     const { lifts, summary, userReports } = snap;
+    const lf = window.WPLiveFeed ? window.WPLiveFeed.state : null;
+
+    if (lf) {
+      const btnLive = $('btn-data-live');
+      const btnDemo = $('btn-data-demo');
+      if (btnLive) btnLive.classList.toggle('active', lf.mode === 'live');
+      if (btnDemo) btnDemo.classList.toggle('active', lf.mode === 'demo');
+
+      const titleEl = $('live-feed-title');
+      const subEl = $('live-feed-sub');
+      const bannerEl = $('mountain-hours-banner');
+      if (titleEl) {
+        titleEl.textContent = lf.mode === 'demo' ? 'Demo Mode (Simulated Day)' : lf.sourceLabel;
+      }
+      if (subEl) {
+        subEl.textContent = `${lf.mtTimeStr}${lf.weatherLive ? ' · Live Open-Meteo Weather' : ''}${lf.lastFetchedStr ? ` · Synced ${lf.lastFetchedStr}` : ''}`;
+      }
+      if (bannerEl) {
+        if (lf.mode === 'demo') {
+          bannerEl.className = 'hours-banner demo';
+          bannerEl.textContent = `Showing simulated peak-day lift waits for testing. Switch to 🟢 Live for real Winter Park operating status (${lf.nextOpenStr}).`;
+        } else if (summary.openCount === 0) {
+          bannerEl.className = 'hours-banner closed';
+          bannerEl.textContent = `🌙 All lifts are currently CLOSED (${lf.mtTimeStr}). ${lf.nextOpenStr}. Tap 🧪 Demo above to preview an open ski day.`;
+        } else {
+          bannerEl.className = 'hours-banner';
+          bannerEl.textContent = lf.source === 'mtnpowder'
+            ? `✅ Synced with Winter Park Resort mountain feed (${lf.nextOpenStr}). Tap Report on any lift to share live wait times.`
+            : `✅ Within Winter Park operating hours (${lf.nextOpenStr}). Wait times are skier-reported—tap Report on any lift to share a line wait.`;
+        }
+      }
+    }
+
     $('lifts-open-val').textContent = `${summary.openCount}/${summary.totalCount}`;
-    $('lifts-avg-val').textContent = `${summary.avgWait}m`;
+    $('lifts-open-val').style.color = summary.openCount === 0 ? '#94a3b8' : '#86efac';
+    $('lifts-avg-val').textContent = summary.avgWait === null ? '--' : `${summary.avgWait}m`;
     $('lifts-shortest-val').textContent = summary.shortest ? `${summary.shortest.waitMin}m` : '--';
 
     // Beat the Crowds tips
     const tipsWrap = $('crowd-tips-wrap');
-    if (summary.tips.length) {
+    if (summary.openCount === 0) {
+      tipsWrap.innerHTML = `<div class="empty-state">Lifts are currently closed. Crowd tips appear during open hours or in Demo Mode.</div>`;
+    } else if (summary.tips.length) {
       tipsWrap.innerHTML = summary.tips.map(t => `
         <div class="crowd-tip" data-alt-lift="${t.alt.id}">
           <div>
@@ -577,15 +665,22 @@
         });
       });
     } else {
-      tipsWrap.innerHTML = `<div class="empty-state">All lifts have short lines right now!</div>`;
+      tipsWrap.innerHTML = `<div class="empty-state">No long lift lines reported right now!</div>`;
     }
 
     // Filter & Sort Lifts
+    const waitOrderVal = (l) => {
+      if (l.status === 'closed') return 9999;
+      if (l.status === 'hold') return 9990;
+      if (l.status === 'scheduled') return 9980;
+      return typeof l.waitMin === 'number' ? l.waitMin : 500;
+    };
+
     let list = lifts.filter(l => liftTerritoryFilter === 'all' || l.territory === liftTerritoryFilter);
     if (liftSort === 'wait-asc') {
-      list.sort((a, b) => (a.status === 'hold' ? 999 : a.waitMin) - (b.status === 'hold' ? 999 : b.waitMin));
+      list.sort((a, b) => waitOrderVal(a) - waitOrderVal(b));
     } else if (liftSort === 'wait-desc') {
-      list.sort((a, b) => (b.status === 'hold' ? -1 : b.waitMin) - (a.status === 'hold' ? -1 : a.waitMin));
+      list.sort((a, b) => (b.status === 'open' && typeof b.waitMin === 'number' ? b.waitMin : -1) - (a.status === 'open' && typeof a.waitMin === 'number' ? a.waitMin : -1));
     } else {
       list.sort((a, b) => a.name.localeCompare(b.name));
     }
@@ -595,9 +690,15 @@
       const tier = window.WPLifts.getWaitTier(lift);
       const trend = window.WPLifts.getTrend(lift);
       const trendIcon = trend === 'up' ? '↑' : trend === 'down' ? '↓' : '→';
-      const waitText = tier === 'hold' ? 'WIND HOLD' : `${lift.waitMin} min ${trendIcon}`;
+      const waitText = tier === 'closed' ? 'CLOSED'
+        : tier === 'scheduled' ? 'SCHEDULED'
+        : tier === 'hold' ? 'WIND HOLD'
+        : tier === 'open-noreport' ? 'OPEN · No wait'
+        : `${lift.waitMin} min ${trendIcon}`;
       const reported = userReports.has(lift.id);
-      const spark = window.WPLifts.renderSparklineSvg(lift.waitHistory, tier);
+      const spark = tier === 'low' || tier === 'med' || tier === 'high'
+        ? window.WPLifts.renderSparklineSvg(lift.waitHistory, tier)
+        : '';
 
       return `
         <div class="lift-card" data-lift-id="${lift.id}">
@@ -609,10 +710,10 @@
             <span class="wait-chip ${tier}">${waitText}</span>
           </div>
           <div class="lift-card-bottom">
-            <div class="lift-specs">${lift.vertical.toLocaleString()}' vert · ${lift.rideTimeMin}m ride</div>
+            <div class="lift-specs">${lift.status === 'closed' ? (lift.holdReason || 'Closed after hours') : `${lift.vertical.toLocaleString()}' vert · ${lift.rideTimeMin}m ride`}</div>
             <div style="display:flex;align-items:center;gap:8px;">
               ${spark}
-              <button class="report-btn" data-report-toggle="${lift.id}">Report</button>
+              ${lift.status === 'open' ? `<button class="report-btn" data-report-toggle="${lift.id}">Report</button>` : ''}
             </div>
           </div>
           <div class="report-picker" id="report-picker-${lift.id}">
@@ -1218,7 +1319,16 @@
   function openLiftInspector(lift) {
     const tier = window.WPLifts.getWaitTier(lift);
     const card = $('inspector-card');
-    const waitDisplay = tier === 'hold' ? 'WIND HOLD' : `${lift.waitMin} min`;
+    const waitDisplay = tier === 'closed' ? 'CLOSED'
+      : tier === 'scheduled' ? 'SCHEDULED'
+      : tier === 'hold' ? 'WIND HOLD'
+      : tier === 'open-noreport' ? 'OPEN'
+      : `${lift.waitMin} min`;
+    const waitColor = tier === 'closed' ? '#94a3b8'
+      : tier === 'scheduled' ? '#93c5fd'
+      : tier === 'low' || tier === 'open-noreport' ? '#86efac'
+      : tier === 'med' || tier === 'hold' ? '#fde68a'
+      : '#fca5a5';
     card.innerHTML = `
       <div class="inspector-head">
         <div>
@@ -1228,39 +1338,36 @@
         <button class="close-x" id="insp-close">×</button>
       </div>
       <div class="inspector-grid">
-        <div class="insp-metric"><span>Line Wait</span><strong style="color:${tier === 'low' ? '#86efac' : tier === 'med' ? '#fde68a' : '#fca5a5'}">${waitDisplay}</strong></div>
+        <div class="insp-metric"><span>Status / Wait</span><strong style="color:${waitColor}">${waitDisplay}</strong></div>
         <div class="insp-metric"><span>Vertical</span><strong>${lift.vertical.toLocaleString()}'</strong></div>
         <div class="insp-metric"><span>Ride Time</span><strong>${lift.rideTimeMin} min</strong></div>
       </div>
       <div class="lift-sub" style="margin-bottom:10px;">
-        ${lift.status === 'hold' ? `Status: ${lift.holdReason}` : `Elevation: ${lift.baseElev.toLocaleString()}' → ${lift.topElev.toLocaleString()}' · ${lift.capacityPerHr.toLocaleString()}/hr`}
+        ${lift.status !== 'open' ? `Status: ${lift.holdReason || 'Currently Closed'}` : `Elevation: ${lift.baseElev.toLocaleString()}' → ${lift.topElev.toLocaleString()}' · ${lift.capacityPerHr.toLocaleString()}/hr`}
       </div>
       <div class="inspector-actions">
-        <button class="btn-primary" id="insp-ride-lift">${lift.status === 'hold' ? 'Check Alternate' : '🚡 Ride & Ski'}</button>
-        <button class="btn-secondary" id="insp-report-lift">Report Wait</button>
+        <button class="btn-primary" id="insp-ride-lift">${lift.status === 'open' ? '🚡 Ride & Ski (Sim)' : '⛷ Simulate Lift & Run'}</button>
+        ${lift.status === 'open' ? '<button class="btn-secondary" id="insp-report-lift">Report Wait</button>' : ''}
       </div>
     `;
     card.classList.add('open');
 
     $('insp-close').addEventListener('click', closeInspector);
     $('insp-ride-lift').addEventListener('click', () => {
-      if (lift.status === 'hold' && lift.alternativeLiftId) {
-        const alt = LIFTS.find(l => l.id === lift.alternativeLiftId);
-        if (alt) focusLift(alt);
-        return;
-      }
       window.WPTracker.rideSingleLift(lift.id);
       switchTab('track');
-      showToast(`Boarding ${lift.name}`);
+      showToast(`Simulating ${lift.name}`);
     });
-    $('insp-report-lift').addEventListener('click', () => {
-      switchTab('lifts');
-      const picker = $(`report-picker-${lift.id}`);
-      if (picker) {
-        picker.classList.add('open');
-        picker.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    });
+    if ($('insp-report-lift')) {
+      $('insp-report-lift').addEventListener('click', () => {
+        switchTab('lifts');
+        const picker = $(`report-picker-${lift.id}`);
+        if (picker) {
+          picker.classList.add('open');
+          picker.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
+    }
   }
 
   function openLandmarkInspector(lm) {

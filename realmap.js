@@ -62,7 +62,10 @@ window.WPRealMap = (() => {
   }
 
   function waitTier(lift) {
-    if (lift.status === 'hold' || lift.status === 'closed') return 'hold';
+    if (lift.status === 'closed') return 'closed';
+    if (lift.status === 'scheduled') return 'scheduled';
+    if (lift.status === 'hold') return 'hold';
+    if (lift.waitMin === null || lift.waitMin === undefined) return 'open-noreport';
     if (lift.waitMin <= 5) return 'low';
     if (lift.waitMin <= 11) return 'med';
     return 'high';
@@ -165,15 +168,19 @@ window.WPRealMap = (() => {
       const coords = osm ? osm.latlngs : (LIFT_GPS[lift.id] ? [LIFT_GPS[lift.id].from, LIFT_GPS[lift.id].to] : null);
       if (!coords) return;
 
-      const isHold = lift.status === 'hold' || lift.status === 'closed';
+      const isInactive = lift.status !== 'open';
       const line = L.polyline(coords, {
-        color: isHold ? '#64748b' : '#dc2626',
+        color: isInactive ? '#64748b' : '#dc2626',
         weight: 3,
-        dashArray: isHold ? '4 6' : '8 5',
-        opacity: 0.85
+        dashArray: isInactive ? '4 6' : '8 5',
+        opacity: isInactive ? 0.65 : 0.85
       });
 
-      line.bindTooltip(`${lift.name} (${isHold ? 'HOLD' : lift.waitMin + 'm wait'})`, { sticky: true });
+      const tipStatus = lift.status === 'closed' ? 'CLOSED'
+        : lift.status === 'hold' ? 'HOLD'
+        : lift.status === 'scheduled' ? 'SCHEDULED'
+        : typeof lift.waitMin === 'number' ? `${lift.waitMin}m wait` : 'OPEN';
+      line.bindTooltip(`${lift.name} (${tipStatus})`, { sticky: true });
       line.on('click', (ev) => {
         L.DomEvent.stopPropagation(ev);
         if (callbacks.onSelectLift) callbacks.onSelectLift(lift);
@@ -195,7 +202,11 @@ window.WPRealMap = (() => {
       if (!baseCoord) return;
 
       const tier = waitTier(lift);
-      const label = tier === 'hold' ? 'HOLD' : `${lift.waitMin}m`;
+      const label = tier === 'closed' ? 'CLOSED'
+        : tier === 'scheduled' ? 'SCHED'
+        : tier === 'hold' ? 'HOLD'
+        : tier === 'open-noreport' ? 'OPEN'
+        : `${lift.waitMin}m`;
       const icon = L.divIcon({
         className: 'lf-wait-icon-wrap',
         html: `<div class="lf-wait-pill tier-${tier}" title="${lift.name}">

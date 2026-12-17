@@ -16,14 +16,17 @@ window.WPLifts = (() => {
   }
 
   function getWaitTier(lift) {
-    if (lift.status === 'hold' || lift.status === 'closed') return 'hold';
+    if (lift.status === 'closed') return 'closed';
+    if (lift.status === 'scheduled') return 'scheduled';
+    if (lift.status === 'hold') return 'hold';
+    if (lift.waitMin === null || lift.waitMin === undefined) return 'open-noreport';
     if (lift.waitMin <= 5) return 'low';
     if (lift.waitMin <= 11) return 'med';
     return 'high';
   }
 
   function getTrend(lift) {
-    if (lift.status !== 'open') return 'flat';
+    if (lift.status !== 'open' || lift.waitMin === null || lift.prevWaitMin === null || lift.prevWaitMin === undefined) return 'flat';
     const diff = lift.waitMin - lift.prevWaitMin;
     if (diff >= 1) return 'up';
     if (diff <= -1) return 'down';
@@ -33,18 +36,19 @@ window.WPLifts = (() => {
   function getSummary() {
     const lifts = window.WPData.LIFTS;
     const openLifts = lifts.filter(l => l.status === 'open');
-    const avgWait = openLifts.length
-      ? Math.round(openLifts.reduce((sum, l) => sum + l.waitMin, 0) / openLifts.length)
-      : 0;
-    const sorted = [...openLifts].sort((a, b) => a.waitMin - b.waitMin);
+    const waitedLifts = openLifts.filter(l => typeof l.waitMin === 'number');
+    const avgWait = waitedLifts.length
+      ? Math.round(waitedLifts.reduce((sum, l) => sum + l.waitMin, 0) / waitedLifts.length)
+      : null;
+    const sorted = [...waitedLifts].sort((a, b) => a.waitMin - b.waitMin);
     const shortest = sorted[0] || null;
     const busiest = sorted[sorted.length - 1] || null;
 
-    // Build smart "Beat the Crowds" tips for lifts with 10+ min wait
-    const tips = openLifts
+    // Build smart "Beat the Crowds" tips for open lifts with 9+ min wait
+    const tips = waitedLifts
       .filter(l => l.waitMin >= 9 && l.alternativeLiftId)
       .map(l => {
-        const alt = lifts.find(x => x.id === l.alternativeLiftId && x.status === 'open');
+        const alt = waitedLifts.find(x => x.id === l.alternativeLiftId);
         if (!alt || alt.waitMin >= l.waitMin - 2) return null;
         return {
           busy: l,
@@ -59,7 +63,8 @@ window.WPLifts = (() => {
     return {
       totalCount: lifts.length,
       openCount: openLifts.length,
-      holdCount: lifts.length - openLifts.length,
+      closedCount: lifts.filter(l => l.status === 'closed').length,
+      holdCount: lifts.filter(l => l.status === 'hold').length,
       avgWait,
       shortest,
       busiest,
@@ -77,11 +82,11 @@ window.WPLifts = (() => {
     };
   }
 
-  // Gently fluctuate wait times to simulate live RFID gate + skier queue sensors
+  // Only fluctuate simulated wait times when explicitly in Demo Mode
   function simulateQueueTick() {
+    if (window.WPLiveFeed && window.WPLiveFeed.state.mode !== 'demo') return;
     window.WPData.LIFTS.forEach(lift => {
-      if (lift.status !== 'open') return;
-      // Don't immediately overwrite a fresh user crowdsource report (< 60s old)
+      if (lift.status !== 'open' || typeof lift.waitMin !== 'number') return;
       const rep = userReports.get(lift.id);
       if (rep && (Date.now() - rep.timestamp) < 60000) return;
 
@@ -90,11 +95,16 @@ window.WPLifts = (() => {
         : lift.id === 'super-gauge' || lift.id === 'olympia' ? 15
         : 10;
       const minCap = lift.id === 'gondola' || lift.id === 'panoramic' ? 4 : 1;
-      const delta = Math.floor(Math.random() * 5) - 2; // -2..+2 min
+      const delta = Math.floor(Math.random() * 5) - 2;
       lift.waitMin = Math.max(minCap, Math.min(maxCap, lift.waitMin + delta));
       lift.waitHistory.push(lift.waitMin);
       if (lift.waitHistory.length > 10) lift.waitHistory.shift();
     });
+    lastRefreshTime = new Date();
+    emit();
+  }
+
+  function notifyExternalUpdate() {
     lastRefreshTime = new Date();
     emit();
   }
@@ -170,6 +180,7 @@ window.WPLifts = (() => {
     getTrend,
     getSummary,
     simulateQueueTick,
+    notifyExternalUpdate,
     reportWait,
     toggleHold,
     setLiveTick,

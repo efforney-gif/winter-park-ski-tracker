@@ -24,7 +24,7 @@
         <div class="brand-mark" aria-hidden="true">⛷</div>
         <div class="brand-text">
           <h1>Winter Park Ski Tracker</h1>
-          <span><i class="live-dot"></i> Winter Park &amp; Mary Jane, CO · 9,000'–12,060'</span>
+          <span><i id="live-status-dot" class="live-dot"></i> <span id="live-header-sub">Winter Park, CO · Checking live status...</span></span>
         </div>
       </div>
 
@@ -204,6 +204,20 @@
 
         <!-- TAB 2: LIVE LIFT LINE WAITS -->
         <section id="pane-lifts" class="tab-pane">
+          <div class="panel-card" style="padding:9px 11px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;">
+              <div>
+                <div style="font-size:12px;font-weight:800;color:#f8fafc;" id="live-feed-title">Live Mountain Status</div>
+                <div style="font-size:10.5px;color:#94a3b8;" id="live-feed-sub">America/Denver Mountain Time</div>
+              </div>
+              <div class="speed-pills" role="group" aria-label="Live or Demo data mode">
+                <button id="btn-data-live" class="mini-pill active">🟢 Live</button>
+                <button id="btn-data-demo" class="mini-pill">🧪 Demo</button>
+              </div>
+            </div>
+            <div id="mountain-hours-banner" class="hours-banner"></div>
+          </div>
+
           <div class="lift-summary-grid">
             <div class="stat-box">
               <div class="stat-label">Open Lifts</div>
@@ -565,6 +579,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="data.js"></script>
   <script src="lifts.js"></script>
+  <script src="livefeed.js"></script>
   <script src="group.js"></script>
   <script src="realmap.js"></script>
   <script src="map.js"></script>

@@ -84,14 +84,20 @@ window.WPMap = (() => {
   }
 
   function waitTier(lift) {
-    if (lift.status === 'hold' || lift.status === 'closed') return 'hold';
+    if (lift.status === 'closed') return 'closed';
+    if (lift.status === 'scheduled') return 'scheduled';
+    if (lift.status === 'hold') return 'hold';
+    if (lift.waitMin === null || lift.waitMin === undefined) return 'open-noreport';
     if (lift.waitMin <= 5) return 'low';
     if (lift.waitMin <= 11) return 'med';
     return 'high';
   }
 
   function waitColors(tier) {
-    if (tier === 'hold') return { bg: '#334155', border: '#94a3b8', text: '#f1f5f9', dot: '#ef4444' };
+    if (tier === 'closed') return { bg: '#1e293b', border: '#64748b', text: '#94a3b8', dot: '#64748b' };
+    if (tier === 'scheduled') return { bg: '#172554', border: '#60a5fa', text: '#bfdbfe', dot: '#60a5fa' };
+    if (tier === 'hold') return { bg: '#334155', border: '#f59e0b', text: '#fde68a', dot: '#ef4444' };
+    if (tier === 'open-noreport') return { bg: '#052e16', border: '#22c55e', text: '#86efac', dot: '#22c55e' };
     if (tier === 'low') return { bg: '#052e16', border: '#22c55e', text: '#86efac', dot: '#22c55e' };
     if (tier === 'med') return { bg: '#422006', border: '#f59e0b', text: '#fde68a', dot: '#f59e0b' };
     return { bg: '#450a0a', border: '#ef4444', text: '#fecaca', dot: '#ef4444' };
@@ -497,10 +503,10 @@ window.WPMap = (() => {
     LIFTS.forEach(lift => {
       const [x1, y1] = lift.from;
       const [x2, y2] = lift.to;
-      const isHold = lift.status === 'hold' || lift.status === 'closed';
+      const isInactive = lift.status !== 'open';
 
       const g = el('g', {
-        class: `map-lift ${isHold ? 'lift-hold' : 'lift-open'}`,
+        class: `map-lift ${isInactive ? 'lift-hold' : 'lift-open'}`,
         'data-lift-id': lift.id,
         'data-territory': lift.territory
       }, layers.lifts);
@@ -525,14 +531,14 @@ window.WPMap = (() => {
       // Core lift cable
       el('line', {
         x1, y1, x2, y2,
-        stroke: isHold ? '#64748b' : '#dc2626',
+        stroke: isInactive ? '#64748b' : '#dc2626',
         'stroke-width': '2.4',
         'stroke-linecap': 'round',
         class: 'lift-cable'
       }, g);
 
-      // Moving chairs dashed overlay (animated via CSS when open)
-      if (!isHold) {
+      // Moving chairs dashed overlay (ONLY animated when lift is open)
+      if (!isInactive) {
         el('line', {
           x1, y1, x2, y2,
           stroke: '#fef2f2',
@@ -545,7 +551,7 @@ window.WPMap = (() => {
 
       // Base & Summit Terminal Dots
       el('circle', { cx: x1, cy: y1, r: 4.5, fill: '#0f172a', stroke: '#ffffff', 'stroke-width': '1.8' }, g);
-      el('circle', { cx: x2, cy: y2, r: 4.5, fill: isHold ? '#64748b' : '#dc2626', stroke: '#ffffff', 'stroke-width': '1.8' }, g);
+      el('circle', { cx: x2, cy: y2, r: 4.5, fill: isInactive ? '#64748b' : '#dc2626', stroke: '#ffffff', 'stroke-width': '1.8' }, g);
 
       // Lift Name angled softly alongside the cable
       const mx = (x1 + x2) / 2;
@@ -577,8 +583,12 @@ window.WPMap = (() => {
       const [bx, by] = lift.from;
       const tier = waitTier(lift);
       const colors = waitColors(tier);
-      const label = tier === 'hold' ? 'HOLD' : `${lift.waitMin}m`;
-      const pillW = tier === 'hold' ? 46 : (lift.waitMin >= 10 ? 44 : 38);
+      const label = tier === 'closed' ? 'CLOSED'
+        : tier === 'scheduled' ? 'SCHED'
+        : tier === 'hold' ? 'HOLD'
+        : tier === 'open-noreport' ? 'OPEN'
+        : `${lift.waitMin}m`;
+      const pillW = tier === 'closed' ? 56 : (tier === 'hold' || tier === 'scheduled' || tier === 'open-noreport') ? 48 : (lift.waitMin >= 10 ? 44 : 38);
 
       const g = el('g', {
         class: `map-wait-badge tier-${tier}`,
