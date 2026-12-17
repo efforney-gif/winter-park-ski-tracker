@@ -211,7 +211,22 @@
     $('run-diff-filter').innerHTML = diffOptions;
   }
 
-  // === SIDEBAR TABS ===
+  // === SIDEBAR TABS & MINIMIZE CONTROLS ===
+  function refreshMapSizes() {
+    if (window.WPRealMap) {
+      window.WPRealMap.invalidateSize();
+      setTimeout(() => window.WPRealMap.invalidateSize(), 260);
+    }
+  }
+
+  function syncMobileDrawerLabel() {
+    const lbl = $('drawer-toggle-label');
+    const sb = $('sidebar');
+    if (lbl && sb) {
+      lbl.textContent = sb.classList.contains('collapsed') ? '⌃ Expand Info Panel' : '⌄ Minimize Panel';
+    }
+  }
+
   function bindTabs() {
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -219,10 +234,89 @@
       });
     });
 
+    const sb = $('sidebar');
     const drawerBtn = $('mobile-drawer-btn');
-    if (drawerBtn) {
+    const minSidebarBtn = $('btn-minimize-sidebar');
+    const expandSidebarBtn = $('btn-expand-sidebar');
+
+    // Mobile drawer tap toggle
+    if (drawerBtn && sb) {
       drawerBtn.addEventListener('click', () => {
-        $('sidebar').classList.toggle('collapsed');
+        sb.classList.toggle('collapsed');
+        syncMobileDrawerLabel();
+        refreshMapSizes();
+      });
+    }
+
+    // Mobile touch swipe down/up on drawer handle bar to minimize/expand
+    const handleBar = $('sidebar-handle-bar');
+    if (handleBar && sb) {
+      let touchStartY = null;
+      handleBar.addEventListener('touchstart', (ev) => {
+        if (ev.touches.length === 1) touchStartY = ev.touches[0].clientY;
+      }, { passive: true });
+      handleBar.addEventListener('touchend', (ev) => {
+        if (touchStartY === null || !ev.changedTouches.length) return;
+        const dy = ev.changedTouches[0].clientY - touchStartY;
+        touchStartY = null;
+        if (dy > 28) {
+          sb.classList.add('collapsed');
+          syncMobileDrawerLabel();
+          refreshMapSizes();
+        } else if (dy < -28) {
+          sb.classList.remove('collapsed');
+          syncMobileDrawerLabel();
+          refreshMapSizes();
+        }
+      }, { passive: true });
+    }
+
+    // Desktop sidebar minimize / expand
+    if (minSidebarBtn && expandSidebarBtn && sb) {
+      minSidebarBtn.addEventListener('click', () => {
+        sb.classList.add('desktop-minimized');
+        expandSidebarBtn.classList.add('show');
+        refreshMapSizes();
+      });
+      expandSidebarBtn.addEventListener('click', () => {
+        sb.classList.remove('desktop-minimized');
+        expandSidebarBtn.classList.remove('show');
+        refreshMapSizes();
+      });
+    }
+
+    // Top Header Minimize / Restore
+    const topHeader = $('top-header');
+    const minHeaderBtn = $('btn-minimize-header');
+    const restoreHeaderBtn = $('btn-restore-header');
+    if (topHeader && minHeaderBtn && restoreHeaderBtn) {
+      minHeaderBtn.addEventListener('click', () => {
+        topHeader.classList.add('minimized');
+        restoreHeaderBtn.classList.add('show');
+        refreshMapSizes();
+      });
+      restoreHeaderBtn.addEventListener('click', () => {
+        topHeader.classList.remove('minimized');
+        restoreHeaderBtn.classList.remove('show');
+        refreshMapSizes();
+      });
+    }
+
+    // Floating Map Filters Collapse / Expand (default collapsed on compact phone screens so map is wide open!)
+    const filtersWrap = $('map-filters-collapsible');
+    const toggleFiltersBtn = $('btn-toggle-map-filters');
+    if (filtersWrap && toggleFiltersBtn) {
+      const syncFiltersBtn = () => {
+        const isCollapsed = filtersWrap.classList.contains('collapsed');
+        toggleFiltersBtn.textContent = isCollapsed ? '🎛 Filters' : '⌃ Hide Filters';
+      };
+      if (window.innerWidth <= 768) {
+        filtersWrap.classList.add('collapsed');
+      }
+      syncFiltersBtn();
+      toggleFiltersBtn.addEventListener('click', () => {
+        filtersWrap.classList.toggle('collapsed');
+        syncFiltersBtn();
       });
     }
   }
@@ -232,6 +326,11 @@
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === tabId));
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${tabId}`));
     $('sidebar').classList.remove('collapsed');
+    $('sidebar').classList.remove('desktop-minimized');
+    const expBtn = $('btn-expand-sidebar');
+    if (expBtn) expBtn.classList.remove('show');
+    syncMobileDrawerLabel();
+    refreshMapSizes();
     if (tabId === 'group' && activeGroupSubTab === 'chat' && window.WPGroup) {
       window.WPGroup.markActiveChatRead();
     }

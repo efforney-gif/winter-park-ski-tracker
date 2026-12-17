@@ -43,9 +43,11 @@ window.WPMap = (() => {
 
   // Drag / Pinch pointers
   let isDragging = false;
-  let dragStart = { x: 0, y: 0, camX: 0, camY: 0 };
+  let hasMoved = false;
+  let dragStart = { x: 0, y: 0, camX: 0, camY: 0, clientX: 0, clientY: 0 };
   let activePointers = new Map();
   let lastPinchDist = null;
+  let lastPinchMid = null;
   let animFrame = null;
 
   function el(tag, attrs = {}, parent = null) {
@@ -1039,19 +1041,30 @@ window.WPMap = (() => {
       zoomBy(factor, pivot.x, pivot.y);
     }, { passive: false });
 
+    // Prevent native browser scroll/pinch hijacking on touch screens (iOS Safari & Android Chrome)
+    svg.addEventListener('touchstart', (ev) => {
+      if (ev.touches.length >= 2) ev.preventDefault();
+    }, { passive: false });
+    svg.addEventListener('touchmove', (ev) => {
+      ev.preventDefault();
+    }, { passive: false });
+
     svg.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-      svg.setPointerCapture(ev.pointerId);
+      try { svg.setPointerCapture(ev.pointerId); } catch (_) {}
       activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
 
       if (activePointers.size === 1) {
         isDragging = true;
+        hasMoved = false;
         const p = screenToSvg(ev.clientX, ev.clientY);
-        dragStart = { x: p.x, y: p.y, camX: cam.x, camY: cam.y };
+        dragStart = { x: p.x, y: p.y, camX: cam.x, camY: cam.y, clientX: ev.clientX, clientY: ev.clientY };
       } else if (activePointers.size === 2) {
         isDragging = false;
+        hasMoved = true;
         const pts = Array.from(activePointers.values());
         lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        lastPinchMid = screenToSvg((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
       }
     });
 
@@ -1060,34 +1073,63 @@ window.WPMap = (() => {
       activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
 
       if (activePointers.size === 1 && isDragging) {
-        const p = screenToSvg(ev.clientX, ev.clientY);
-        cam.x = dragStart.camX + (p.x - dragStart.x);
-        cam.y = dragStart.camY + (p.y - dragStart.y);
-        clampCamera();
-        applyTransform();
+        if (!hasMoved && Math.hypot(ev.clientX - dragStart.clientX, ev.clientY - dragStart.clientY) > 6) {
+          hasMoved = true;
+        }
+        if (hasMoved) {
+          const p = screenToSvg(ev.clientX, ev.clientY);
+          cam.x = dragStart.camX + (p.x - dragStart.x);
+          cam.y = dragStart.camY + (p.y - dragStart.y);
+          clampCamera();
+          applyTransform();
+        }
       } else if (activePointers.size === 2) {
         const pts = Array.from(activePointers.values());
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const midSvg = screenToSvg((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
+        if (lastPinchMid) {
+          cam.x += (midSvg.x - lastPinchMid.x);
+          cam.y += (midSvg.y - lastPinchMid.y);
+        }
         if (lastPinchDist && dist > 10) {
-          const midClientX = (pts[0].x + pts[1].x) / 2;
-          const midClientY = (pts[0].y + pts[1].y) / 2;
-          const pivot = screenToSvg(midClientX, midClientY);
-          zoomBy(dist / lastPinchDist, pivot.x, pivot.y);
+          zoomBy(dist / lastPinchDist, midSvg.x, midSvg.y);
+        } else {
+          clampCamera();
+          applyTransform();
         }
         lastPinchDist = dist;
+        lastPinchMid = midSvg;
       }
     });
 
     const endPointer = (ev) => {
+      try { svg.releasePointerCapture(ev.pointerId); } catch (_) {}
       activePointers.delete(ev.pointerId);
-      if (activePointers.size < 2) lastPinchDist = null;
-      if (activePointers.size === 0) isDragging = false;
+      if (activePointers.size < 2) {
+        lastPinchDist = null;
+        lastPinchMid = null;
+      }
+      if (activePointers.size === 1) {
+        // Seamlessly resume 1-finger pan after lifting second finger
+        const rem = Array.from(activePointers.values())[0];
+        const p = screenToSvg(rem.x, rem.y);
+        isDragging = true;
+        dragStart = { x: p.x, y: p.y, camX: cam.x, camY: cam.y, clientX: rem.x, clientY: rem.y };
+      } else if (activePointers.size === 0) {
+        isDragging = false;
+      }
     };
 
     svg.addEventListener('pointerup', endPointer);
     svg.addEventListener('pointercancel', endPointer);
 
+    svg.addEventListener('dblclick', (ev) => {
+      const pivot = screenToSvg(ev.clientX, ev.clientY);
+      zoomBy(1.45, pivot.x, pivot.y);
+    });
+
     svg.addEventListener('click', () => {
+      if (hasMoved) return;
       selectItem(null, null);
       if (callbacks.onSelectRun) callbacks.onSelectRun(null);
     });

@@ -80,7 +80,14 @@ window.WPRealMap = (() => {
       minZoom: 12,
       maxZoom: 18,
       zoomControl: false,
-      attributionControl: true
+      attributionControl: true,
+      dragging: true,
+      touchZoom: true,
+      scrollWheelZoom: true,
+      doubleClickZoom: true,
+      boxZoom: true,
+      inertia: true,
+      bounceAtZoomLimits: false
     });
 
     // Base Layers

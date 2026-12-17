@@ -19,7 +19,7 @@
 <body>
   <div class="app-shell">
     <!-- TOP MOUNTAIN CONDITIONS HEADER -->
-    <header class="top-header">
+    <header id="top-header" class="top-header">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">⛷</div>
         <div class="brand-text">
@@ -48,16 +48,24 @@
         <button id="btn-install-app" class="icon-btn install-cta" title="Install on iPhone or Android">
           📱 <span class="install-btn-label">Install App</span>
         </button>
+        <button id="btn-minimize-header" class="icon-btn" title="Minimize top information bar" aria-label="Minimize top bar">⌃</button>
       </div>
     </header>
+    <button id="btn-restore-header" class="floating-restore-header" title="Show top information bar">⌄ Info Bar</button>
 
     <!-- MAIN SPLIT WORKSPACE -->
     <main class="workspace">
       <!-- LEFT TELEMETRY, LIFT WAITS & RUNS SIDEBAR -->
       <aside id="sidebar" class="sidebar">
-        <button id="mobile-drawer-btn" class="mobile-drawer-btn" aria-label="Toggle telemetry drawer">
-          <span class="drawer-handle"></span>
-        </button>
+        <div id="sidebar-handle-bar" class="sidebar-handle-bar">
+          <button id="mobile-drawer-btn" class="mobile-drawer-btn" aria-label="Minimize or expand information panel">
+            <span class="drawer-handle"></span>
+            <span id="drawer-toggle-label" class="drawer-toggle-label">⌄ Minimize Panel</span>
+          </button>
+          <button id="btn-minimize-sidebar" class="sidebar-min-btn" title="Minimize information panel for full-screen map" aria-label="Minimize information panel">
+            ◀ Minimize
+          </button>
+        </div>
 
         <nav class="sidebar-tabs" role="tablist">
           <button class="tab-btn active" data-tab="track" role="tab">📍 Track</button>
@@ -365,17 +373,27 @@
         <div id="real-map-container" class="real-map-container active"></div>
         <div id="map-container" class="map-container"></div>
 
+        <!-- FLOATING SHOW PANEL BUTTON (WHEN SIDEBAR IS MINIMIZED) -->
+        <button id="btn-expand-sidebar" class="floating-expand-sidebar" title="Show information panel">
+          ☰ Info &amp; Tracker
+        </button>
+
         <!-- FLOATING MAP MODE, TERRITORY & RUN COLOR FILTER BARS -->
-        <div class="map-top-bar">
+        <div id="map-top-bar" class="map-top-bar">
           <div class="map-bar-row">
             <div class="map-mode-switcher" role="group" aria-label="Winter Park map view">
               <button class="mode-pill active" data-map-mode="real-topo">🗺 Winter Park Ski Map</button>
               <button class="mode-pill" data-map-mode="real-sat">🛰 Satellite + Pistes</button>
               <button class="mode-pill" data-map-mode="illustrated">🏔 Illustrated Map</button>
             </div>
-            <div id="territory-bar" class="territory-bar"></div>
+            <button id="btn-toggle-map-filters" class="terr-pill filter-toggle-pill" title="Show or hide territory and run color filters">
+              ⌃ Hide Filters
+            </button>
           </div>
-          <div id="difficulty-bar" class="difficulty-bar"></div>
+          <div id="map-filters-collapsible" class="map-filters-collapsible">
+            <div id="territory-bar" class="territory-bar"></div>
+            <div id="difficulty-bar" class="difficulty-bar"></div>
+          </div>
         </div>
 
         <!-- FEATURE INSPECTOR CARD -->
