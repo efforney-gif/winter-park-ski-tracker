@@ -23,14 +23,25 @@ window.WPLiveFeed = (() => {
       windDir: '',
       snow24hIn: null,
       baseDepthIn: null
+    },
+    runsSummary: {
+      openCount: 0,
+      closedCount: 0,
+      totalCount: 0,
+      feedTrailCount: 0,
+      feedOpenCount: 0
     }
   };
 
   let listeners = [];
   let pollTimer = null;
 
-  // Snapshot of demo lift waits so Demo Mode can restore clean realistic peak-day values
+  // Live trail status map keyed by normalized trail name (populated from MtnPowder feed)
+  const liveTrailMap = new Map(); // normName -> { status: 'open'|'closed', groomed: bool, rawName: string }
+
+  // Snapshot of demo lift waits & run statuses so Demo Mode can restore realistic open-day values
   const demoSnapshots = new Map();
+  const demoRunClosedIds = new Set(['alpha-chutes', 'west-headwall', 'south-headwall', 'the-comb', 'hole-in-the-wall']);
 
   function onUpdate(fn) {
     listeners.push(fn);
@@ -221,25 +232,56 @@ window.WPLiveFeed = (() => {
       }
     });
 
-    // Update groomed status on matched trails
+    // Store ALL live MtnPowder trail statuses for both curated RUNS and 140+ live OSM map runs
+    liveTrailMap.clear();
+    let feedOpenCount = 0;
     if (feedTrails.length) {
+      feedTrails.forEach(ft => {
+        const rawName = ft.Name || ft.name || '';
+        const rk = normName(rawName);
+        if (!rk) return;
+        const st = mapResortLiftStatus(ft.Status || ft.status) === 'open' ? 'open' : 'closed';
+        const groomed = Boolean(ft.Grooming && String(ft.Grooming).toLowerCase() !== 'none' && String(ft.Grooming).toLowerCase() !== 'false');
+        if (st === 'open') feedOpenCount++;
+        liveTrailMap.set(rk, { status: st, groomed, rawName });
+      });
+
+      const mountainOpenByLifts = window.WPData.LIFTS.some(l => l.status === 'open');
       window.WPData.RUNS.forEach(run => {
         const rk = normName(run.name);
-        const match = feedTrails.find(ft => normName(ft.Name || ft.name) === rk);
+        const match = liveTrailMap.get(rk);
         if (match) {
-          run.groomed = Boolean(match.Grooming && String(match.Grooming).toLowerCase() !== 'none' && String(match.Grooming).toLowerCase() !== 'false');
-          run.liveStatus = mapResortLiftStatus(match.Status || match.status);
+          run.groomed = match.groomed;
+          run.liveStatus = match.status;
+        } else {
+          // If trail wasn't matched by exact name, respect whether lifts are open right now
+          run.liveStatus = mountainOpenByLifts ? 'open' : 'closed';
         }
       });
     }
 
+    recomputeRunsSummary(feedTrails.length, feedOpenCount);
     return matchedCount > 0;
+  }
+
+  function recomputeRunsSummary(feedTrailCount = 0, feedOpenCount = 0) {
+    const runs = window.WPData.RUNS;
+    const openCount = runs.filter(r => r.liveStatus !== 'closed').length;
+    const closedCount = runs.length - openCount;
+    state.runsSummary = {
+      openCount,
+      closedCount,
+      totalCount: runs.length,
+      feedTrailCount,
+      feedOpenCount
+    };
   }
 
   function applyLiveScheduleFallback() {
     const sched = evaluateMountainSchedule();
     state.source = 'schedule';
     state.sourceLabel = sched.isOpen ? 'Live MT Hours' : 'Mountain Closed';
+    liveTrailMap.clear();
 
     window.WPData.LIFTS.forEach(lift => {
       if (!sched.isOpen) {
@@ -248,25 +290,33 @@ window.WPLiveFeed = (() => {
         lift.prevWaitMin = null;
         lift.holdReason = state.nextOpenStr;
       } else {
-        // During real operating hours (when MtnPowder CORS isn't directly reachable):
-        // Show lifts as open (with Cirque Sled scheduled/weather-dependent) and waits as null until skier-reported
         if (lift.id === 'cirque-sled') {
           lift.status = 'scheduled';
           lift.waitMin = null;
           lift.holdReason = 'Weather / Patrol Dependent';
         } else {
           lift.status = 'open';
-          // Preserve skier crowdsource report if user reported one today, otherwise null ("Open — Report wait")
           const rep = window.WPLifts && window.WPLifts.getSnapshot().userReports.get(lift.id);
           lift.waitMin = rep ? rep.waitMin : null;
         }
       }
     });
+
+    window.WPData.RUNS.forEach(run => {
+      if (!sched.isOpen) {
+        run.liveStatus = 'closed';
+      } else {
+        run.liveStatus = run.territory === 'the-cirque' ? 'closed' : 'open';
+      }
+    });
+
+    recomputeRunsSummary(0, 0);
   }
 
   function applyDemoMode() {
     state.source = 'demo';
     state.sourceLabel = 'Demo Preview';
+    liveTrailMap.clear();
     window.WPData.LIFTS.forEach(lift => {
       const snap = demoSnapshots.get(lift.id);
       if (snap) {
@@ -277,6 +327,32 @@ window.WPLiveFeed = (() => {
         lift.waitHistory = snap.waitHistory.slice();
       }
     });
+    window.WPData.RUNS.forEach(run => {
+      run.liveStatus = demoRunClosedIds.has(run.id) ? 'closed' : 'open';
+    });
+    recomputeRunsSummary(0, 0);
+  }
+
+  // Helper used by Real OSM Map & Illustrated Map to determine if any named run is currently closed
+  function isTrailClosed(name, curatedRun = null) {
+    if (curatedRun && curatedRun.liveStatus) {
+      return curatedRun.liveStatus === 'closed';
+    }
+    const nk = normName(name);
+    if (nk && liveTrailMap.has(nk)) {
+      return liveTrailMap.get(nk).status === 'closed';
+    }
+    // Check curated RUNS list by name
+    const matched = window.WPData.RUNS.find(r => normName(r.name) === nk);
+    if (matched && matched.liveStatus) {
+      return matched.liveStatus === 'closed';
+    }
+    // In Demo Mode, only Cirque/extreme chutes show closed; in Live Mode, follow overall mountain open state
+    if (state.mode === 'demo') {
+      return nk.includes('cirque') || nk.includes('headwall') || nk.includes('chute');
+    }
+    const anyLiftOpen = window.WPData.LIFTS.some(l => l.status === 'open');
+    return !anyLiftOpen;
   }
 
   async function refreshLive() {
@@ -348,6 +424,7 @@ window.WPLiveFeed = (() => {
     onUpdate,
     refreshLive,
     setMode,
-    evaluateMountainSchedule
+    evaluateMountainSchedule,
+    isTrailClosed
   };
 })();

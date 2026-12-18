@@ -33,6 +33,7 @@
         <div class="cond-chip"><span>Base</span><strong id="cond-base">69"</strong></div>
         <div class="cond-chip"><span>🌡</span><strong id="cond-temp">17°F Summit</strong></div>
         <div class="cond-chip lifts"><span>🚡 Lifts</span><strong id="cond-lifts">14/15 Open</strong></div>
+        <div class="cond-chip"><span>🎿 Runs</span><strong id="cond-runs">0/42 Open</strong></div>
         <div class="cond-chip"><span>⏱</span><strong id="cond-avg-wait">6m Avg Wait</strong></div>
       </div>
 
@@ -368,14 +369,36 @@
           </div>
         </section>
 
-        <!-- TAB 4: RUNS DIRECTORY BY COLOR -->
+        <!-- TAB 4: RUNS DIRECTORY BY COLOR & LIVE OPEN/CLOSED STATUS -->
         <section id="pane-runs" class="tab-pane">
+          <div class="lift-summary-grid">
+            <div class="stat-box">
+              <div class="stat-label">Open Runs</div>
+              <div class="stat-val" id="runs-open-val" style="color:#86efac;">0</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Closed</div>
+              <div class="stat-val" id="runs-closed-val" style="color:#f87171;">42</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Groomed</div>
+              <div class="stat-val" id="runs-groomed-val" style="color:#38bdf8;">0</div>
+            </div>
+          </div>
+
           <div class="lift-filter-row">
             <select id="run-territory-filter" aria-label="Filter runs by territory"></select>
             <select id="run-diff-filter" aria-label="Filter runs by color"></select>
           </div>
+          <div class="lift-filter-row">
+            <select id="run-status-filter" aria-label="Filter runs by open or closed status">
+              <option value="all">All Statuses (Open &amp; Closed)</option>
+              <option value="open">🟢 Open Runs Only</option>
+              <option value="closed">🔴 Closed Runs Only</option>
+            </select>
+          </div>
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#94a3b8;padding:0 2px;">
-            <span>Click any run to inspect &amp; zoom on map</span>
+            <span id="runs-source-note">Closed runs are colored red on map</span>
             <strong id="runs-count-label" style="color:#e2e8f0;">42 runs</strong>
           </div>
           <div id="runs-list" class="lift-list"></div>
@@ -413,12 +436,12 @@
         <!-- FEATURE INSPECTOR CARD -->
         <div id="inspector-card" class="inspector-card" role="dialog" aria-live="polite"></div>
 
-        <!-- LIFT WAIT LEGEND -->
+        <!-- LIFT WAIT & CLOSED RUN LEGEND -->
         <div class="map-legend">
-          <strong style="color:#f8fafc;">Lift Waits:</strong>
+          <strong style="color:#f8fafc;">Map:</strong>
+          <span class="legend-item"><i class="legend-dot" style="background:#dc2626;"></i>Closed Run</span>
           <span class="legend-item"><i class="legend-dot" style="background:#22c55e;"></i>0–5m</span>
           <span class="legend-item"><i class="legend-dot" style="background:#f59e0b;"></i>6–11m</span>
-          <span class="legend-item"><i class="legend-dot" style="background:#ef4444;"></i>12m+</span>
           <span class="legend-item"><i class="legend-dot" style="background:#38bdf8;"></i>Groomed</span>
         </div>
 

@@ -367,9 +367,10 @@ window.WPMap = (() => {
 
     RUNS.forEach(run => {
       const diff = DIFFICULTY[run.difficulty];
+      const closed = window.WPLiveFeed ? window.WPLiveFeed.isTrailClosed(run.name, run) : (run.liveStatus === 'closed');
       const pathD = pointsToSmoothPath(run.points);
       const g = el('g', {
-        class: `map-run diff-${run.difficulty}`,
+        class: `map-run diff-${run.difficulty} ${closed ? 'run-closed' : 'run-open'}`,
         'data-run-id': run.id,
         'data-territory': run.territory,
         'data-difficulty': run.difficulty
@@ -396,23 +397,19 @@ window.WPMap = (() => {
         class: 'run-casing'
       }, g);
 
-      // Official Run Color Stroke
+      // Official Run Color Stroke — OR Vivid RED (#dc2626) when CLOSED
       const runLineAttrs = {
         d: pathD,
         fill: 'none',
-        stroke: diff.color,
-        'stroke-width': run.difficulty === 'double-black' ? '3.8' : '3.4',
+        stroke: closed ? '#dc2626' : (run.difficulty === 'blue-black' ? '#2563eb' : diff.color),
+        'stroke-width': closed ? '4.0' : (run.difficulty === 'double-black' ? '3.8' : '3.4'),
         'stroke-linecap': 'round',
         'stroke-linejoin': 'round',
         class: 'run-stroke'
       };
-      if (run.difficulty === 'blue-black') {
-        // Blue-black uses blue base + dark dashed overlay
-        runLineAttrs.stroke = '#2563eb';
-      }
       el('path', runLineAttrs, g);
 
-      if (run.difficulty === 'blue-black') {
+      if (!closed && run.difficulty === 'blue-black') {
         el('path', {
           d: pathD,
           fill: 'none',
@@ -424,31 +421,30 @@ window.WPMap = (() => {
         }, g);
       }
 
-      if (run.difficulty === 'double-black') {
+      if (!closed && run.difficulty === 'double-black') {
         el('path', {
           d: pathD,
           fill: 'none',
-          stroke: '#111827',
-          'stroke-width': '2.1',
-          'stroke-dasharray': '5 5',
+          stroke: '#f8fafc',
+          'stroke-width': '1.6',
+          'stroke-dasharray': '4 6',
           'stroke-linecap': 'round',
           class: 'run-stroke-accent'
         }, g);
       }
 
-      // Midpoint Run Label & Difficulty Color Badge
+      // Midpoint Run Label & Difficulty / Closed Badge
       const [mx, my] = midpointOf(run.points);
       const labelG = el('g', {
         class: 'run-label-group',
         transform: `translate(${mx}, ${my})`
       }, g);
 
-      // Difficulty pill icon
       el('circle', {
         cx: 0,
         cy: 0,
         r: 7.5,
-        fill: diff.color,
+        fill: closed ? '#dc2626' : diff.color,
         stroke: '#ffffff',
         'stroke-width': '1.6'
       }, labelG);
@@ -458,14 +454,14 @@ window.WPMap = (() => {
         y: 3,
         'text-anchor': 'middle',
         fill: '#ffffff',
-        'font-size': run.difficulty.includes('double') || run.difficulty === 'blue-black' ? '6.5' : '8.5',
+        'font-size': closed ? '8.5' : (run.difficulty.includes('double') || run.difficulty === 'blue-black' ? '6.5' : '8.5'),
         'font-weight': '800',
         'pointer-events': 'none'
       }, labelG);
-      sym.textContent = diff.symbol;
+      sym.textContent = closed ? '✕' : diff.symbol;
 
-      // Groomed corduroy dot if groomed
-      if (run.groomed) {
+      // Groomed corduroy dot if groomed and open
+      if (!closed && run.groomed) {
         const gDot = el('circle', {
           cx: 7.5,
           cy: -6.5,
@@ -478,11 +474,11 @@ window.WPMap = (() => {
         el('title', {}, gDot).textContent = 'Groomed overnight';
       }
 
-      // Run name caption (crisp haloed text)
+      // Run name caption (red-tinted when closed)
       const nameTxt = el('text', {
         x: 11,
         y: 3.5,
-        class: 'run-name-text'
+        class: `run-name-text ${closed ? 'closed-run-label' : ''}`
       }, labelG);
       nameTxt.textContent = run.name;
 
@@ -1151,9 +1147,14 @@ window.WPMap = (() => {
     applyFilters();
   }
 
+  function refreshRuns() {
+    renderRuns();
+  }
+
   return {
     init,
     refreshLifts,
+    refreshRuns,
     updateGroupMembers,
     updateUserPosition,
     updateTrackSegments,

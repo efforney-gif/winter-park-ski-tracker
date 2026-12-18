@@ -142,6 +142,7 @@ window.WPRealMap = (() => {
       opacity: 0.9
     }).addTo(trackGroup);
 
+    renderOsmRuns();
     renderFallbackLifts();
     renderLandmarks();
     renderWaitBadges();
@@ -473,26 +474,62 @@ window.WPRealMap = (() => {
     osmRunsGroup.clearLayers();
     const { DIFFICULTY, RUNS } = window.WPData;
 
+    // If Overpass hasn't finished yet, immediately render our 42 curated runs using derived GPS paths
+    // so open/closed RED run colors appear instantaneously on load!
+    if (!osmLoaded || osmRunsById.size === 0) {
+      RUNS.forEach(run => {
+        const visible = state.activeDifficulties.has(run.difficulty) &&
+          (state.activeTerritory === 'all' || run.territory === state.activeTerritory);
+        const diff = DIFFICULTY[run.difficulty] || DIFFICULTY.blue;
+        const closed = window.WPLiveFeed ? window.WPLiveFeed.isTrailClosed(run.name, run) : false;
+        const coords = getRunGpsCoords(run);
+
+        const line = L.polyline(coords, {
+          color: closed ? '#dc2626' : diff.color,
+          weight: visible ? (closed ? 4.2 : 3.5) : 1.5,
+          opacity: visible ? (closed ? 0.92 : 0.84) : 0.12,
+          dashArray: !closed && run.difficulty === 'double-black' ? '6 4' : null
+        });
+
+        if (visible) {
+          line.bindTooltip(
+            closed ? `⛔ ${run.name} — CLOSED` : `${diff.symbol} ${run.name} (${diff.shortLabel} · Open)`,
+            { sticky: true }
+          );
+        }
+
+        line.on('click', (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          if (callbacks.onSelectRun) callbacks.onSelectRun(run);
+        });
+        line.addTo(osmRunsGroup);
+      });
+      return;
+    }
+
     osmRunsById.forEach(rr => {
       const visible = state.activeDifficulties.has(rr.difficulty);
       const diff = DIFFICULTY[rr.difficulty] || DIFFICULTY.blue;
+      const nk = normName(rr.name);
+      const matched = RUNS.find(r => normName(r.name) === nk);
+      const closed = window.WPLiveFeed ? window.WPLiveFeed.isTrailClosed(rr.name, matched || null) : false;
 
       const line = L.polyline(rr.latlngs, {
-        color: diff.color,
-        weight: visible ? 3.5 : 1.5,
-        opacity: visible ? 0.82 : 0.12,
-        dashArray: rr.difficulty === 'double-black' ? '6 4' : null
+        color: closed ? '#dc2626' : diff.color,
+        weight: visible ? (closed ? 4.2 : 3.6) : 1.5,
+        opacity: visible ? (closed ? 0.92 : 0.85) : 0.12,
+        dashArray: !closed && rr.difficulty === 'double-black' ? '6 4' : null
       });
 
       if (visible) {
-        line.bindTooltip(`${diff.symbol} ${rr.name} (${diff.shortLabel})`, { sticky: true });
+        line.bindTooltip(
+          closed ? `⛔ ${rr.name} — CLOSED` : `${diff.symbol} ${rr.name} (${diff.shortLabel} · Open)`,
+          { sticky: true }
+        );
       }
 
       line.on('click', (ev) => {
         L.DomEvent.stopPropagation(ev);
-        // Prefer rich curated run object if name matches, else construct one from OSM data
-        const nk = normName(rr.name);
-        const matched = RUNS.find(r => normName(r.name) === nk);
         if (matched) {
           if (callbacks.onSelectRun) callbacks.onSelectRun(matched);
         } else {
@@ -509,6 +546,7 @@ window.WPRealMap = (() => {
             lengthMi: Number((computePathMiles(rr.latlngs)).toFixed(2)) || 0.8,
             avgPitchPct: rr.difficulty === 'green' ? 14 : rr.difficulty === 'blue' ? 23 : rr.difficulty === 'black' ? 36 : 46,
             groomed: rr.groomed,
+            liveStatus: closed ? 'closed' : 'open',
             gpsPoints: first[0] <= last[0] ? rr.latlngs : [...rr.latlngs].reverse()
           };
           if (callbacks.onSelectRun) callbacks.onSelectRun(synthRun);
@@ -579,6 +617,7 @@ window.WPRealMap = (() => {
   function setTerritory(territoryId) {
     state.activeTerritory = territoryId;
     renderWaitBadges();
+    renderOsmRuns();
     if (!initialized) return;
     const terr = window.WPData.TERRITORIES.find(t => t.id === territoryId);
     if (terr && terr.gpsCenter) {
@@ -588,7 +627,7 @@ window.WPRealMap = (() => {
 
   function setDifficulties(diffSet) {
     state.activeDifficulties = new Set(diffSet);
-    if (osmLoaded) renderOsmRuns();
+    renderOsmRuns();
   }
 
   function setLayerOption(key, val) {
@@ -674,6 +713,7 @@ window.WPRealMap = (() => {
     setLayerOption,
     setFollowUser,
     refreshLifts: () => { renderFallbackLifts(); renderWaitBadges(); },
+    refreshRuns: () => { renderOsmRuns(); },
     updateGroupMembers,
     updateUserPosition,
     updateTrackGpsSegments,

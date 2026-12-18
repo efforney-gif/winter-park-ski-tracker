@@ -11,6 +11,7 @@
   let liftSort = 'wait-asc';
   let runTerritoryFilter = 'all';
   let runDiffFilter = 'all';
+  let runStatusFilter = 'all';
   let mapTheme = 'alpine';
   let followUser = false;
   let toastTimer = null;
@@ -131,7 +132,11 @@
         renderLiftsUI(window.WPLifts.getSnapshot());
         renderRunsDirectory();
         window.WPMap.refreshLifts();
-        if (window.WPRealMap) window.WPRealMap.refreshLifts();
+        window.WPMap.refreshRuns();
+        if (window.WPRealMap) {
+          window.WPRealMap.refreshLifts();
+          window.WPRealMap.refreshRuns();
+        }
       });
       window.WPLiveFeed.init();
     }
@@ -151,6 +156,16 @@
     const windStr = RESORT_CONDITIONS.windMph !== null ? ` · ${RESORT_CONDITIONS.windMph}mph ${RESORT_CONDITIONS.windDir || ''}` : '';
     $('cond-temp').textContent = `${RESORT_CONDITIONS.tempSummitF}°F Summit${windStr}`;
     $('cond-lifts').textContent = `${summary.openCount}/${summary.totalCount} Open`;
+
+    const runsEl = $('cond-runs');
+    if (runsEl) {
+      const rs = lf && lf.runsSummary ? lf.runsSummary : { openCount: 0, totalCount: RUNS.length };
+      if (rs.feedTrailCount > 0) {
+        runsEl.textContent = `${rs.feedOpenCount}/${rs.feedTrailCount} Open`;
+      } else {
+        runsEl.textContent = `${rs.openCount}/${rs.totalCount} Open`;
+      }
+    }
 
     const waitStr = summary.openCount === 0
       ? 'Closed'
@@ -1207,19 +1222,48 @@
       runDiffFilter = e.target.value;
       renderRunsDirectory();
     });
+
+    const stSel = $('run-status-filter');
+    if (stSel) {
+      stSel.addEventListener('change', (e) => {
+        runStatusFilter = e.target.value;
+        renderRunsDirectory();
+      });
+    }
   }
 
   function renderRunsDirectory() {
+    const isClosedRun = (r) => window.WPLiveFeed ? window.WPLiveFeed.isTrailClosed(r.name, r) : (r.liveStatus === 'closed');
+    const openTotal = RUNS.filter(r => !isClosedRun(r)).length;
+    const closedTotal = RUNS.length - openTotal;
+    const groomedOpen = RUNS.filter(r => !isClosedRun(r) && r.groomed).length;
+
+    const openValEl = $('runs-open-val');
+    const closedValEl = $('runs-closed-val');
+    const groomedValEl = $('runs-groomed-val');
+    if (openValEl) openValEl.textContent = openTotal;
+    if (closedValEl) closedValEl.textContent = closedTotal;
+    if (groomedValEl) groomedValEl.textContent = groomedOpen;
+
     const filtered = RUNS.filter(r => {
+      const closed = isClosedRun(r);
       const tOk = runTerritoryFilter === 'all' || r.territory === runTerritoryFilter;
       const dOk = runDiffFilter === 'all' || r.difficulty === runDiffFilter;
-      return tOk && dOk;
+      const sOk = runStatusFilter === 'all' || (runStatusFilter === 'open' ? !closed : closed);
+      return tOk && dOk && sOk;
     });
 
     $('runs-count-label').textContent = `${filtered.length} runs`;
     const listEl = $('runs-list');
-    listEl.innerHTML = filtered.map(run => `
-      <div class="run-card" data-run-id="${run.id}">
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-state">No runs match your current filter.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(run => {
+      const closed = isClosedRun(run);
+      return `
+      <div class="run-card ${closed ? 'is-closed' : ''}" data-run-id="${run.id}">
         <div class="run-card-info">
           ${diffBadgeHtml(run.difficulty)}
           <div style="min-width:0;">
@@ -1227,9 +1271,13 @@
             <div class="run-card-sub">${territoryName(run.territory)} · ${(run.topElev - run.bottomElev).toLocaleString()}' vert · ${run.lengthMi} mi</div>
           </div>
         </div>
-        ${run.groomed ? '<span class="groomed-pill">Groomed</span>' : ''}
+        <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+          ${!closed && run.groomed ? '<span class="groomed-pill">Groomed</span>' : ''}
+          <span class="run-status-pill ${closed ? 'closed' : 'open'}">${closed ? 'CLOSED' : 'OPEN'}</span>
+        </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
 
     listEl.querySelectorAll('.run-card').forEach(card => {
       card.addEventListener('click', () => {
@@ -1278,25 +1326,30 @@
   function openRunInspector(run) {
     const d = DIFFICULTY[run.difficulty];
     const lift = LIFTS.find(l => l.id === run.liftId);
+    const closed = window.WPLiveFeed ? window.WPLiveFeed.isTrailClosed(run.name, run) : (run.liveStatus === 'closed');
     const card = $('inspector-card');
     card.innerHTML = `
       <div class="inspector-head">
         <div>
-          <div class="inspector-title">${diffBadgeHtml(run.difficulty)} <span>${run.name}</span></div>
-          <div class="lift-sub">${territoryName(run.territory)} · ${d.label}${run.groomed ? ' · Groomed Corduroy' : ' · Natural / Ungroomed'}</div>
+          <div class="inspector-title">
+            ${diffBadgeHtml(run.difficulty)}
+            <span>${run.name}</span>
+            <span class="run-status-pill ${closed ? 'closed' : 'open'}">${closed ? 'CLOSED' : 'OPEN'}</span>
+          </div>
+          <div class="lift-sub">${territoryName(run.territory)} · ${d.label}${!closed && run.groomed ? ' · Groomed Corduroy' : closed ? ' · Currently Closed (Shown Red on Map)' : ' · Natural / Ungroomed'}</div>
         </div>
         <button class="close-x" id="insp-close">×</button>
       </div>
       <div class="inspector-grid">
+        <div class="insp-metric"><span>Status</span><strong style="color:${closed ? '#f87171' : '#86efac'}">${closed ? 'CLOSED' : 'OPEN'}</strong></div>
         <div class="insp-metric"><span>Vertical</span><strong>${(run.topElev - run.bottomElev).toLocaleString()}'</strong></div>
         <div class="insp-metric"><span>Length</span><strong>${run.lengthMi} mi</strong></div>
-        <div class="insp-metric"><span>Avg Pitch</span><strong>${run.avgPitchPct}%</strong></div>
       </div>
       <div class="lift-sub" style="margin-bottom:10px;">
-        Accessed via <strong>${lift ? lift.name : 'Resort Lift'}</strong> ${lift && lift.status === 'open' ? `(${lift.waitMin}m line)` : ''} · ${run.topElev.toLocaleString()}' → ${run.bottomElev.toLocaleString()}'
+        Accessed via <strong>${lift ? lift.name : 'Resort Lift'}</strong> ${lift && lift.status === 'open' && typeof lift.waitMin === 'number' ? `(${lift.waitMin}m line)` : lift && lift.status === 'closed' ? '(Closed)' : ''} · ${run.topElev.toLocaleString()}' → ${run.bottomElev.toLocaleString()}'
       </div>
       <div class="inspector-actions">
-        <button class="btn-primary" id="insp-ski-run">⛷ Ski This Run</button>
+        <button class="btn-primary" id="insp-ski-run">${closed ? '⛷ Simulate Run' : '⛷ Ski This Run'}</button>
         ${lift ? `<button class="btn-secondary" id="insp-view-lift">Lift Info</button>` : ''}
       </div>
     `;

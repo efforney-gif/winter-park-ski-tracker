@@ -68,10 +68,10 @@ window.WPData = (() => {
       label: 'Experts Only',
       shortLabel: 'Double Black',
       symbol: '◆◆',
-      color: '#991b1b',
-      stroke: '#7f1d1d',
-      bg: 'rgba(220, 38, 38, 0.22)',
-      text: '#fca5a5',
+      color: '#09090b',
+      stroke: '#000000',
+      bg: 'rgba(15, 23, 42, 0.78)',
+      text: '#f8fafc',
       maxSpeedMph: 46
     },
     park: {
