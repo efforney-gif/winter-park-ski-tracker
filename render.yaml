@@ -1,26 +1,11 @@
-# Render.com Blueprint for Winter Park Ski Tracker (Static Site)
+# Render.com Blueprint for Winter Park Ski Tracker (Real-Time Multi-Phone Sync Web Service)
 services:
   - type: web
-    name: winter-park-ski-tracker
-    runtime: static
+    name: winter-park-ski-sync
+    runtime: node
+    plan: free
     buildCommand: ""
-    staticPublishPath: .
-    headers:
-      - path: /*
-        name: X-Content-Type-Options
-        value: nosniff
-      - path: /*
-        name: Referrer-Policy
-        value: strict-origin-when-cross-origin
-      - path: /*
-        name: Permissions-Policy
-        value: geolocation=(self), screen-wake-lock=(self)
-      - path: /sw.js
-        name: Cache-Control
-        value: no-cache, no-store, must-revalidate
-      - path: /manifest.json
-        name: Content-Type
-        value: application/manifest+json; charset=utf-8
-      - path: /manifest.json
-        name: Cache-Control
-        value: no-cache
+    startCommand: node server.js
+    envVars:
+      - key: NODE_ENV
+        value: production

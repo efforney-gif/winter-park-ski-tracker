@@ -545,17 +545,17 @@
         </label>
 
         <div class="field-lbl">
-          <span>Ski Group Code</span>
+          <span>Ski Group Code (optional if joining by Group Name)</span>
           <div style="display:flex;gap:6px;margin-top:4px;">
-            <input id="gp-group-code" class="text-input" type="text" maxlength="24" placeholder="e.g., POWDER-42" required style="flex:1;" />
+            <input id="gp-group-code" class="text-input" type="text" maxlength="24" placeholder="e.g., POWDER-42 (or leave blank to match name)" style="flex:1;" />
             <button id="gp-random-code-btn" class="btn-secondary" type="button">Random</button>
           </div>
-          <small style="color:#94a3b8;font-size:11px;display:block;margin-top:4px;">Everyone who enters the same group code joins the same ski group &amp; chat.</small>
+          <small style="color:#94a3b8;font-size:11px;display:block;margin-top:4px;">Enter an existing Group Name or Group Code to sync live across phones.</small>
         </div>
 
         <div class="segmented" style="margin-bottom:0;">
-          <button type="button" id="gp-action-edit" class="seg-btn active">Update Current Group</button>
-          <button type="button" id="gp-action-create" class="seg-btn">Create / Join New Group</button>
+          <button type="button" id="gp-action-edit" class="seg-btn active">Join / Update Group</button>
+          <button type="button" id="gp-action-create" class="seg-btn">Create New Group</button>
         </div>
 
         <label class="perm-check">
@@ -563,7 +563,7 @@
           <span>Turn <strong>Live GPS tracking ON</strong> right away</span>
         </label>
 
-        <button class="btn-primary" type="submit" style="padding:11px 14px;">Save Group &amp; User Info</button>
+        <button class="btn-primary" type="submit" style="padding:11px 14px;">Join / Save Ski Group</button>
       </form>
     </div>
   </div>
@@ -711,6 +711,7 @@
   <script src="data.js"></script>
   <script src="lifts.js"></script>
   <script src="livefeed.js"></script>
+  <script src="sync.js"></script>
   <script src="group.js"></script>
   <script src="realmap.js"></script>
   <script src="map.js"></script>

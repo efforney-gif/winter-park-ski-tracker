@@ -1,0 +1,12 @@
+{
+  "name": "winter-park-ski-tracker",
+  "version": "1.0.0",
+  "description": "Winter Park Resort Live GPS Ski Tracker with Real-Time Multi-Phone Group Sync",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

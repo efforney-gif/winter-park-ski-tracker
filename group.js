@@ -2,9 +2,27 @@
 
 window.WPGroup = (() => {
   const STORAGE_KEY = 'wp_ski_groups_v2';
+  const DEVICE_ID_KEY = 'wp_device_user_id_v1';
   const LEGACY_DEMO_IDS = new Set(['maya', 'devon', 'carlos', 'hannah', 'tyler', 'priya']);
   const LEGACY_DEMO_MSG_IDS = new Set(['msg-1', 'msg-2', 'msg-3', 'msg-mj-1']);
   const MEMBER_COLORS = ['#ec4899', '#8b5cf6', '#06b6d4', '#10b981', '#f97316', '#eab308', '#f43f5e', '#3b82f6'];
+
+  function getOrCreateDeviceId() {
+    try {
+      let id = localStorage.getItem(DEVICE_ID_KEY);
+      if (!id) {
+        id = (window.crypto && crypto.randomUUID)
+          ? 'dev-' + crypto.randomUUID().slice(0, 12)
+          : 'dev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+        localStorage.setItem(DEVICE_ID_KEY, id);
+      }
+      return id;
+    } catch (_) {
+      return 'dev-' + Date.now().toString(36);
+    }
+  }
+
+  const deviceId = getOrCreateDeviceId();
 
   function makeInitials(name) {
     const parts = (name || 'SK').trim().split(/\s+/);
@@ -72,10 +90,12 @@ window.WPGroup = (() => {
   };
 
   const state = {
+    deviceId,
     groups: [],
     activeGroupId: null,
     activeGroupName: '',
     profile: root.profile,
+    syncStatus: { connected: false, mode: 'connecting', label: 'Connecting...' },
     masterEnabled: true,
     showTrails: true,
     groupCode: 'WP-7429',
@@ -87,6 +107,7 @@ window.WPGroup = (() => {
   };
 
   let listeners = [];
+  let lastGpsPublishMs = 0;
 
   function onUpdate(fn) {
     listeners.push(fn);
@@ -157,6 +178,124 @@ window.WPGroup = (() => {
     } catch (_) {}
   }
 
+  // Merge live server state for the active group into local state
+  function applyRemoteState(remote) {
+    if (!remote || !remote.code) return;
+    const remoteCode = normalizeCode(remote.code);
+    let grp = root.groups.find(g => normalizeCode(g.code) === remoteCode);
+    if (!grp) {
+      grp = getActiveGroup();
+      if (!grp || normalizeCode(grp.code) !== remoteCode) return;
+    }
+
+    if (remote.name && remote.name.trim() && !remote.name.startsWith('Ski Group ')) {
+      grp.name = remote.name.trim();
+    }
+    if (remote.meetupId !== undefined) {
+      grp.meetupId = remote.meetupId;
+    }
+
+    if (Array.isArray(remote.members)) {
+      const prevById = new Map((grp.members || []).map(m => [m.id, m]));
+      // Keep remote members (excluding our own deviceId so you don't duplicate yourself in the list)
+      grp.members = remote.members
+        .filter(rm => rm && rm.id && rm.id !== deviceId)
+        .map(rm => {
+          const prev = prevById.get(rm.id) || {};
+          const hasGps = typeof rm.lat === 'number' && typeof rm.lng === 'number';
+          const proj = hasGps && window.WPData && window.WPData.gpsToMap
+            ? window.WPData.gpsToMap(rm.lat, rm.lng)
+            : null;
+          const trailGps = Array.isArray(prev.trailGps) ? prev.trailGps.slice(-40) : [];
+          const trailSvg = Array.isArray(prev.trailSvg) ? prev.trailSvg.slice(-40) : [];
+          if (hasGps && rm.trackingEnabled) {
+            const lastG = trailGps[trailGps.length - 1];
+            if (!lastG || Math.hypot(rm.lat - lastG[0], rm.lng - lastG[1]) > 0.00008) {
+              trailGps.push([rm.lat, rm.lng]);
+            }
+            if (proj) {
+              const lastS = trailSvg[trailSvg.length - 1];
+              if (!lastS || Math.hypot(proj.x - lastS[0], proj.y - lastS[1]) > 3) {
+                trailSvg.push([proj.x, proj.y]);
+              }
+            }
+          }
+          return {
+            ...prev,
+            ...rm,
+            x: proj ? proj.x : null,
+            y: proj ? proj.y : null,
+            trailGps,
+            trailSvg
+          };
+        });
+    }
+
+    if (Array.isArray(remote.messages)) {
+      const prevLen = (grp.messages || []).length;
+      const seen = new Set();
+      const merged = [];
+      remote.messages.forEach(m => {
+        if (!m || !m.id || seen.has(m.id)) return;
+        seen.add(m.id);
+        merged.push({ ...m, isMe: m.senderId === deviceId });
+      });
+      if (merged.length > prevLen && grp.id !== root.activeGroupId) {
+        grp.unreadCount = (grp.unreadCount || 0) + (merged.length - prevLen);
+      }
+      grp.messages = merged;
+    }
+
+    saveState();
+    emit();
+  }
+
+  function connectSyncToActiveGroup() {
+    const g = getActiveGroup();
+    if (!g || !window.WPSync) return;
+    window.WPSync.connect(g.code);
+    // Announce our profile on this group so other phones see us immediately!
+    if (root.profile.name) {
+      publishSelfToServer(g);
+    }
+  }
+
+  function publishSelfToServer(grp = getActiveGroup(), liveTrackerState = null) {
+    if (!grp || !window.WPSync) return;
+    const st = liveTrackerState || (window.WPTracker ? window.WPTracker.state : null);
+    if (!root.profile.name && (!st || !st.isRunning)) return;
+    const hasFix = Boolean(st && st.isRunning && !st.isPaused && st.hasRealGpsFix);
+    const trackingOn = Boolean(grp.masterEnabled && st && st.isRunning && !st.isPaused);
+    const statusText = !trackingOn
+      ? (root.profile.name ? 'Ready in group' : 'Waiting for live GPS')
+      : hasFix && st.currentEntity
+      ? st.currentEntity.name
+      : 'Live GPS';
+
+    window.WPSync.publishMember(grp.code, {
+      id: deviceId,
+      groupName: grp.name,
+      name: root.profile.name || 'Skier',
+      color: root.profile.color || '#0284c7',
+      skill: root.profile.skill || 'blue',
+      trackingEnabled: trackingOn || Boolean(root.profile.name),
+      lat: hasFix ? st.lat : null,
+      lng: hasFix ? st.lng : null,
+      elev: hasFix ? st.elevationFt : null,
+      speedMph: hasFix ? Math.round(st.speedMph) : 0,
+      statusText
+    });
+  }
+
+  function publishMyLiveGps(trackerState, force = false) {
+    const g = getActiveGroup();
+    if (!g || !window.WPSync) return;
+    const now = Date.now();
+    if (!force && now - lastGpsPublishMs < 2500) return;
+    lastGpsPublishMs = now;
+    publishSelfToServer(g, trackerState);
+  }
+
   function init() {
     let loaded = null;
     try {
@@ -174,7 +313,6 @@ window.WPGroup = (() => {
     }
 
     if (loaded && Array.isArray(loaded.groups) && loaded.groups.length) {
-      // Purge any legacy demo members & demo starter messages cleanly
       root.groups = loaded.groups.map(g => ({
         ...g,
         unreadCount: g.unreadCount || 0,
@@ -205,7 +343,18 @@ window.WPGroup = (() => {
       root.activeGroupId = root.groups[0].id;
     }
 
+    if (window.WPSync) {
+      window.WPSync.init({
+        onState: (remote) => applyRemoteState(remote),
+        onStatus: (st) => {
+          state.syncStatus = st;
+          emit();
+        }
+      });
+    }
+
     emit();
+    connectSyncToActiveGroup();
   }
 
   function updateProfile({ name, color, skill }) {
@@ -221,93 +370,88 @@ window.WPGroup = (() => {
     return root.profile;
   }
 
-  function joinOrConfigureGroup({ userName, userColor, userSkill, groupName, groupCode, mode = 'auto' }) {
+  async function joinOrConfigureGroup({ userName, userColor, userSkill, groupName, groupCode, mode = 'auto' }) {
     if (userName !== undefined || userColor !== undefined || userSkill !== undefined) {
       updateProfile({ name: userName, color: userColor, skill: userSkill });
     }
 
     const cleanName = (groupName || '').trim();
-    const cleanCode = normalizeCode(groupCode) || genGroupCode(cleanName);
+    const cleanCode = normalizeCode(groupCode);
+    const forceCreate = mode === 'create';
 
-    if (mode === 'edit') {
+    // 1. Resolve against live multi-phone sync server FIRST!
+    // If another phone already created a group with this Name OR Code, this phone immediately joins it!
+    let remote = null;
+    if (window.WPSync) {
+      remote = await window.WPSync.resolveGroup({
+        name: cleanName,
+        code: cleanCode,
+        forceCreate
+      });
+    }
+
+    const resolvedCode = remote && remote.code ? normalizeCode(remote.code) : (cleanCode || genGroupCode(cleanName));
+    const resolvedName = (remote && remote.name && !remote.name.startsWith('Ski Group '))
+      ? remote.name
+      : (cleanName || `Ski Group ${resolvedCode}`);
+
+    // Find matching local group by resolvedCode (or update current group if user renamed their own group)
+    let targetGroup = root.groups.find(g => normalizeCode(g.code) === resolvedCode);
+    let action = 'joined';
+
+    if (targetGroup) {
+      targetGroup.name = resolvedName;
+      root.activeGroupId = targetGroup.id;
+      action = (remote && (remote.matched === 'name' || remote.matched === 'code')) ? 'joined' : 'updated';
+    } else if (mode === 'edit' && !remote) {
+      // Offline fallback: rename current group locally
       const cur = getActiveGroup();
       if (cur) {
         if (cleanName) cur.name = cleanName;
-        if (cleanCode) cur.code = cleanCode;
-        saveState();
-        emit();
-        return { group: cur, action: 'updated' };
+        if (resolvedCode) cur.code = resolvedCode;
+        targetGroup = cur;
+        action = 'updated';
       }
     }
 
-    const existingByCode = root.groups.find(g => normalizeCode(g.code) === cleanCode);
-    if (existingByCode && mode !== 'create') {
-      if (cleanName) existingByCode.name = cleanName;
-      root.activeGroupId = existingByCode.id;
-      saveState();
-      emit();
-      return { group: existingByCode, action: 'joined' };
+    if (!targetGroup) {
+      targetGroup = {
+        id: 'grp-' + Date.now().toString(36),
+        name: resolvedName,
+        code: resolvedCode,
+        masterEnabled: true,
+        showTrails: true,
+        meetupId: remote ? (remote.meetupId || null) : null,
+        unreadCount: 0,
+        members: [],
+        messages: []
+      };
+      root.groups.push(targetGroup);
+      root.activeGroupId = targetGroup.id;
+      action = (remote && (remote.matched === 'name' || remote.matched === 'code')) ? 'joined' : 'created';
     }
 
-    const finalName = cleanName || `Ski Group ${cleanCode}`;
-    const newGroup = {
-      id: 'grp-' + Date.now().toString(36),
-      name: finalName,
-      code: cleanCode,
-      masterEnabled: true,
-      showTrails: true,
-      meetupId: null,
-      unreadCount: 0,
-      members: [],
-      messages: [
-        {
-          id: 'sys-' + Date.now().toString(36),
-          senderId: 'system',
-          senderName: 'Group Ready',
-          isSystem: true,
-          text: `${root.profile.name || 'You'} opened "${finalName}" (Code: ${cleanCode})`,
-          timeStr: nowTimeStr(),
-          location: null
-        }
-      ]
-    };
+    if (remote) {
+      applyRemoteState(remote);
+    }
 
-    root.groups.push(newGroup);
-    root.activeGroupId = newGroup.id;
     saveState();
     emit();
-    return { group: newGroup, action: 'created' };
+    connectSyncToActiveGroup();
+    publishSelfToServer(targetGroup);
+    return { group: targetGroup, action, synced: Boolean(remote) };
   }
 
-  function createGroup({ name, code = '', seedMemberName = '' }) {
+  async function createGroup({ name, code = '', seedMemberName = '' }) {
     const clean = (name || '').trim();
     if (!clean) return null;
-    const finalCode = normalizeCode(code) || genGroupCode(clean);
-    const id = 'grp-' + Date.now().toString(36);
-    const members = [];
 
-    if (seedMemberName && seedMemberName.trim()) {
-      members.push({
-        id: 'skier-' + Date.now().toString(36),
-        name: seedMemberName.trim(),
-        initials: makeInitials(seedMemberName.trim()),
-        color: MEMBER_COLORS[0],
-        skill: 'blue',
-        phone: '',
-        trackingEnabled: true,
-        lat: null,
-        lng: null,
-        x: null,
-        y: null,
-        elev: null,
-        speedMph: 0,
-        verticalFt: 0,
-        runsCount: 0,
-        trailSvg: [],
-        trailGps: [],
-        statusText: 'Waiting for live GPS'
-      });
+    let remote = null;
+    if (window.WPSync) {
+      remote = await window.WPSync.resolveGroup({ name: clean, code, forceCreate: true });
     }
+    const finalCode = (remote && remote.code) ? normalizeCode(remote.code) : (normalizeCode(code) || genGroupCode(clean));
+    const id = 'grp-' + Date.now().toString(36);
 
     const newGroup = {
       id,
@@ -317,24 +461,19 @@ window.WPGroup = (() => {
       showTrails: true,
       meetupId: null,
       unreadCount: 0,
-      members,
-      messages: [
-        {
-          id: 'sys-' + Date.now().toString(36),
-          senderId: 'system',
-          senderName: 'Group Created',
-          isSystem: true,
-          text: `Created "${clean}" · Share invite code ${finalCode} with your ski crew!`,
-          timeStr: nowTimeStr(),
-          location: null
-        }
-      ]
+      members: [],
+      messages: []
     };
 
     root.groups.push(newGroup);
     root.activeGroupId = newGroup.id;
     saveState();
     emit();
+    connectSyncToActiveGroup();
+
+    if (seedMemberName && seedMemberName.trim()) {
+      addMember({ name: seedMemberName.trim() });
+    }
     return newGroup;
   }
 
@@ -344,6 +483,7 @@ window.WPGroup = (() => {
     root.activeGroupId = found.id;
     saveState();
     emit();
+    connectSyncToActiveGroup();
     return found;
   }
 
@@ -473,17 +613,11 @@ window.WPGroup = (() => {
 
     g.members.push(newMember);
     if (!g.masterEnabled) g.masterEnabled = true;
-    g.messages.push({
-      id: 'sys-' + Date.now().toString(36),
-      senderId: 'system',
-      senderName: 'Crew Update',
-      isSystem: true,
-      text: `${clean} added to ${g.name}.`,
-      timeStr: nowTimeStr(),
-      location: null
-    });
     saveState();
     emit();
+    if (window.WPSync) {
+      window.WPSync.publishMember(g.code, { ...newMember, groupName: g.name });
+    }
     return newMember;
   }
 
@@ -501,6 +635,9 @@ window.WPGroup = (() => {
     if (phone !== undefined) m.phone = String(phone).trim();
     saveState();
     emit();
+    if (window.WPSync) {
+      window.WPSync.publishMember(g.code, { ...m, groupName: g.name });
+    }
     return m;
   }
 
@@ -512,6 +649,7 @@ window.WPGroup = (() => {
     g.members.splice(idx, 1);
     saveState();
     emit();
+    if (window.WPSync) window.WPSync.removeMember(g.code, memberId);
     return true;
   }
 
@@ -519,18 +657,11 @@ window.WPGroup = (() => {
     const g = getActiveGroup();
     if (!g) return;
     g.meetupId = landmarkId || null;
+    if (window.WPSync) window.WPSync.setMeetup(g.code, g.meetupId);
     if (landmarkId) {
       const lm = window.WPData.LANDMARKS.find(l => l.id === landmarkId);
       if (lm) {
-        g.messages.push({
-          id: 'meet-' + Date.now().toString(36),
-          senderId: 'me',
-          senderName: root.profile.name || 'You',
-          senderInitials: root.profile.initials || 'ME',
-          senderColor: root.profile.color || '#0284c7',
-          isMe: true,
-          text: `🚩 Set group meetup at ${lm.name} (${lm.elev.toLocaleString()}')`,
-          timeStr: nowTimeStr(),
+        sendMessage(`🚩 Set group meetup at ${lm.name} (${lm.elev.toLocaleString()}')`, {
           location: { name: lm.name, lat: lm.gps[0], lng: lm.gps[1], x: lm.x, y: lm.y, elev: lm.elev }
         });
       }
@@ -545,8 +676,8 @@ window.WPGroup = (() => {
     if (!g || (!clean && !location)) return null;
 
     const msg = {
-      id: 'msg-' + Date.now().toString(36),
-      senderId: 'me',
+      id: 'msg-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
+      senderId: deviceId,
       senderName: root.profile.name || 'You',
       senderInitials: root.profile.initials || 'ME',
       senderColor: root.profile.color || '#0284c7',
@@ -560,6 +691,7 @@ window.WPGroup = (() => {
     if (g.messages.length > 80) g.messages.shift();
     saveState();
     emit();
+    if (window.WPSync) window.WPSync.sendChat(g.code, msg);
     return msg;
   }
 
@@ -606,6 +738,7 @@ window.WPGroup = (() => {
     toggleMemberTracking,
     setAllMembersTracking,
     setShowTrails,
+    publishMyLiveGps,
     addMember,
     updateMember,
     removeMember,

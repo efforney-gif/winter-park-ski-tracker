@@ -512,6 +512,11 @@
       window.WPRealMap.updateTrackGpsSegments(st.gpsTrackSegments);
     }
 
+    // Broadcast live GPS updates to the shared ski group (throttled in WPGroup)
+    if (window.WPGroup && window.WPGroup.publishMyLiveGps) {
+      window.WPGroup.publishMyLiveGps(st, !st.isRunning);
+    }
+
     // Draw Elevation Profile Sparkline
     window.WPTracker.drawElevationChart($('elev-canvas'));
 
@@ -757,13 +762,13 @@
       createForm.reset();
     });
 
-    createForm.addEventListener('submit', (ev) => {
+    createForm.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const name = $('new-group-name').value.trim();
       const code = $('new-group-code') ? $('new-group-code').value.trim() : '';
       const firstFriend = $('new-group-first-member').value.trim();
       if (!name) return;
-      const created = window.WPGroup.createGroup({ name, code, seedMemberName: firstFriend });
+      const created = await window.WPGroup.createGroup({ name, code, seedMemberName: firstFriend });
       createForm.classList.remove('open');
       createForm.reset();
       if (created) {
@@ -846,7 +851,7 @@
         const startGps = $('gp-start-gps-check').checked;
         if (!userName || !groupName) return;
 
-        const res = window.WPGroup.joinOrConfigureGroup({
+        const res = await window.WPGroup.joinOrConfigureGroup({
           userName,
           userColor: gpSelectedColor,
           groupName,
@@ -866,7 +871,7 @@
           }
         }
         if (res && res.group) {
-          const verb = res.action === 'created' ? 'Created' : res.action === 'joined' ? 'Joined' : 'Updated';
+          const verb = res.action === 'created' ? 'Created' : res.action === 'joined' ? 'Joined live group' : 'Updated';
           showToast(`${verb} "${res.group.name}" (${res.group.code}) as ${userName}`);
         }
       });
@@ -1084,7 +1089,8 @@
       myName.textContent = prof.name ? `${prof.name} (You)` : 'Your Profile (Tap Edit to enter your name)';
     }
     if (myMeta) {
-      myMeta.textContent = `Group: ${gState.activeGroupName} (${gState.groupCode})`;
+      const syncTag = gState.syncStatus && gState.syncStatus.connected ? ' · 🟢 Cloud Synced' : '';
+      myMeta.textContent = `Group: ${gState.activeGroupName} (${gState.groupCode})${syncTag}`;
     }
 
     // Sync Multi-Group Dropdown
