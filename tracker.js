@@ -11,6 +11,7 @@ window.WPTracker = (() => {
     activeRouteId: 'frontside-cruise',
     gpsStatus: 'ready',  // 'ready' | 'watching' | 'outside-resort' | 'denied' | 'unsupported'
     hasRealGpsFix: false,
+    distanceFromMountainMi: 0,
 
     // Live telemetry
     x: 955,
@@ -432,6 +433,7 @@ window.WPTracker = (() => {
         if (state.isPaused) return;
         const { latitude, longitude, altitude, speed, heading } = pos.coords;
         const projected = window.WPData.gpsToMap(latitude, longitude);
+        state.distanceFromMountainMi = projected.distanceFromMountainMi;
 
         if (!projected.inBounds) {
           state.gpsStatus = 'outside-resort';
@@ -455,13 +457,15 @@ window.WPTracker = (() => {
 
         const elevFt = typeof altitude === 'number' && !isNaN(altitude)
           ? Math.round(altitude * 3.28084)
-          : window.WPData.estimateElevation(projected.x, projected.y);
+          : (projected.onMountain ? window.WPData.estimateElevation(projected.x, projected.y) : 9000);
 
         if (lastGpsPoint) {
           const dMi = haversineMiles(lastGpsPoint.lat, lastGpsPoint.lng, latitude, longitude);
           if (dMi < 0.5) state.distanceMi += dMi;
           const elevDelta = lastGpsPoint.elevFt - elevFt;
-          if (elevDelta > 0 && elevDelta < 300) {
+          if (!projected.onMountain) {
+            state.activity = 'ski';
+          } else if (elevDelta > 0 && elevDelta < 300) {
             state.verticalSkiedFt += elevDelta;
             state.activity = 'ski';
           } else if (elevDelta < -10) {
@@ -475,8 +479,16 @@ window.WPTracker = (() => {
         state.elapsedSec = (Date.now() - timerStart) / 1000;
         lastGpsPoint = { lat: latitude, lng: longitude, elevFt };
 
-        // Detect nearest Winter Park run/lift
-        state.currentEntity = detectNearestFeature(projected.x, projected.y, state.activity);
+        // Detect nearest Winter Park run/lift when on-mountain, or show exact distance within the 2-mile radius
+        if (projected.onMountain) {
+          state.currentEntity = detectNearestFeature(projected.x, projected.y, state.activity);
+        } else {
+          state.currentEntity = {
+            kind: 'approach',
+            id: 'near-mountain',
+            name: `Near Winter Park (${projected.distanceFromMountainMi.toFixed(2)} mi away)`
+          };
+        }
 
         if (!state.trackSegments.length || state.trackSegments[state.trackSegments.length - 1].mode !== state.activity) {
           state.trackSegments.push({ mode: state.activity, points: [[projected.x, projected.y]] });

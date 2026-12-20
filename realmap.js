@@ -80,7 +80,7 @@ window.WPRealMap = (() => {
     map = L.map(containerEl, {
       center: [39.8695, -105.7695],
       zoom: 14,
-      minZoom: 12,
+      minZoom: 11,
       maxZoom: 18,
       zoomControl: false,
       attributionControl: true,
@@ -142,6 +142,7 @@ window.WPRealMap = (() => {
       opacity: 0.9
     }).addTo(trackGroup);
 
+    renderTrackingZoneBoundary();
     renderOsmRuns();
     renderFallbackLifts();
     renderLandmarks();
@@ -158,6 +159,29 @@ window.WPRealMap = (() => {
     loadLiveWinterParkOSM();
 
     return true;
+  }
+
+  // Draw a subtle dashed 2-mile tracking coverage perimeter around Winter Park Resort
+  function renderTrackingZoneBoundary() {
+    if (!map || !window.WPData || !window.WPData.GPS_BOUNDS) return;
+    const b = window.WPData.GPS_BOUNDS;
+    const miles = b.maxTrackRadiusMiles || 2.0;
+    // At ~39.87 deg N: 1 deg lat ≈ 69.0 mi, 1 deg lng ≈ 52.95 mi
+    const dLat = miles / 69.0;
+    const dLng = miles / 52.95;
+    const outerBounds = [
+      [b.southLat - dLat, b.westLng - dLng],
+      [b.northLat + dLat, b.eastLng + dLng]
+    ];
+    const zoneRect = L.rectangle(outerBounds, {
+      color: '#38bdf8',
+      weight: 1.6,
+      dashArray: '8 8',
+      fillColor: '#38bdf8',
+      fillOpacity: 0.03,
+      interactive: false
+    });
+    zoneRect.addTo(map);
   }
 
   function renderFallbackLifts() {
@@ -256,7 +280,13 @@ window.WPRealMap = (() => {
     if (!initialized || !buddiesGroup || !buddyTrailsGroup) return;
 
     const showGroup = state.showBuddies && groupState && groupState.masterEnabled;
-    const activeMembers = showGroup ? groupState.members.filter(m => m.trackingEnabled && typeof m.lat === 'number') : [];
+    const activeMembers = showGroup ? groupState.members.filter(m => {
+      if (!m.trackingEnabled || typeof m.lat !== 'number') return false;
+      if (window.WPData && window.WPData.distanceToMountainMiles) {
+        return window.WPData.distanceToMountainMiles(m.lat, m.lng) <= (window.WPData.GPS_BOUNDS.maxTrackRadiusMiles || 2.0);
+      }
+      return true;
+    }) : [];
     const activeIds = new Set(activeMembers.map(m => m.id));
 
     // Remove markers for members turned OFF or deleted

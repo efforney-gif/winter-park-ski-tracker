@@ -14,6 +14,8 @@ window.WPData = (() => {
     eastLng: -105.7360,
     // West edge (Vasquez Ridge) -> Right side of map (x=1600)
     westLng: -105.7920,
+    // Allow live GPS tracking up to 2.0 miles outside the mountain boundary (Winter Park Town, parking, condos, shuttle)
+    maxTrackRadiusMiles: 2.0,
     mapWidth: 1600,
     mapHeight: 1000
   };
@@ -1131,14 +1133,40 @@ window.WPData = (() => {
     { id: 'carlos', name: 'Carlos T.', initials: 'CT', color: '#06b6d4', status: 'Wild Spur Express', elev: 9980, x: 1344, y: 605, gps: [39.8775, -105.7902], lastSeen: '2m ago' }
   ];
 
+  function haversineMiles(lat1, lon1, lat2, lon2) {
+    const R = 3958.8;
+    const toRad = d => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  // Distance in miles from a GPS point to the nearest edge of the Winter Park mountain boundary
+  // Returns 0 if inside the ski resort trails/base; <= 2.0 when within the 2-mile tracking zone
+  function distanceToMountainMiles(lat, lng) {
+    const clampedLat = Math.max(GPS_BOUNDS.southLat, Math.min(GPS_BOUNDS.northLat, lat));
+    const clampedLng = Math.max(GPS_BOUNDS.westLng, Math.min(GPS_BOUNDS.eastLng, lng));
+    if (clampedLat === lat && clampedLng === lng) return 0;
+    return haversineMiles(lat, lng, clampedLat, clampedLng);
+  }
+
   // Coordinate Conversion Helpers: Real GPS (lat, lng) <-> Map SVG (x, y)
   function gpsToMap(lat, lng) {
     const xNorm = (GPS_BOUNDS.eastLng - lng) / (GPS_BOUNDS.eastLng - GPS_BOUNDS.westLng);
     const yNorm = (lat - GPS_BOUNDS.southLat) / (GPS_BOUNDS.northLat - GPS_BOUNDS.southLat);
+    const distMiles = distanceToMountainMiles(lat, lng);
+    const onMountain = distMiles === 0;
+    const inTrackingZone = distMiles <= GPS_BOUNDS.maxTrackRadiusMiles;
+    // Clamp SVG projection gently near map edge when in the 0-2 mi off-mountain approach zone
+    const xClamped = Math.max(24, Math.min(GPS_BOUNDS.mapWidth - 24, xNorm * GPS_BOUNDS.mapWidth));
+    const yClamped = Math.max(24, Math.min(GPS_BOUNDS.mapHeight - 24, yNorm * GPS_BOUNDS.mapHeight));
     return {
-      x: xNorm * GPS_BOUNDS.mapWidth,
-      y: yNorm * GPS_BOUNDS.mapHeight,
-      inBounds: xNorm >= -0.05 && xNorm <= 1.05 && yNorm >= -0.05 && yNorm <= 1.05
+      x: xClamped,
+      y: yClamped,
+      onMountain,
+      inBounds: inTrackingZone,
+      distanceFromMountainMi: distMiles
     };
   }
 
@@ -1172,6 +1200,7 @@ window.WPData = (() => {
     SKI_BUDDIES,
     gpsToMap,
     mapToGps,
+    distanceToMountainMiles,
     estimateElevation
   };
 })();

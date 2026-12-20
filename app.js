@@ -502,14 +502,17 @@
       if (stopBtn) stopBtn.style.display = '';
     }
 
-    // GPS Banner if outside resort or permission denied
+    // GPS Banner if outside 2-mile Winter Park tracking radius or permission denied
     const banner = $('gps-banner');
     if (st.mode === 'gps' && (st.gpsStatus === 'outside-resort' || st.gpsStatus === 'denied' || st.gpsStatus === 'unsupported')) {
+      const distText = typeof st.distanceFromMountainMi === 'number' && st.distanceFromMountainMi > 0
+        ? `${st.distanceFromMountainMi.toFixed(1)} mi from Winter Park`
+        : `${st.lat.toFixed(3)}°, ${st.lng.toFixed(3)}°`;
       const msg = st.gpsStatus === 'denied'
         ? 'Location permission was denied. Enable GPS on the mountain or try the live simulator.'
         : st.gpsStatus === 'unsupported'
         ? 'Browser geolocation is unavailable here.'
-        : `Your current GPS (${st.lat.toFixed(3)}°, ${st.lng.toFixed(3)}°) is outside Winter Park Resort, CO.`;
+        : `You are ${distText} — live tracking works on Winter Park Resort and up to 2 miles from the mountain.`;
       $('gps-banner-msg').textContent = msg;
       banner.classList.add('show');
     } else {
@@ -523,6 +526,9 @@
     if (!st.isRunning) {
       actBadge.textContent = 'STANDBY';
       actName.innerHTML = 'Ready at Winter Park Base';
+    } else if (st.currentEntity?.kind === 'approach') {
+      actBadge.textContent = 'WITHIN 2 MI';
+      actName.innerHTML = `<span>📍 ${st.currentEntity.name}</span>`;
     } else if (st.currentEntity?.kind === 'run') {
       actBadge.textContent = 'SKIING';
       actName.innerHTML = `${diffBadgeHtml(st.currentEntity.difficulty)} <span>${st.currentEntity.name}</span>`;
