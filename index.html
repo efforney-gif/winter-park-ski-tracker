@@ -44,14 +44,14 @@
       <div class="header-actions">
         <div class="search-wrap">
           <span class="search-icon">🔍</span>
-          <input id="global-search" class="search-input" type="search" placeholder="Search runs, lifts, lodges..." autocomplete="off" />
+          <input id="global-search" class="search-input" type="search" placeholder="Search runs, lifts..." autocomplete="off" />
           <div id="search-dropdown" class="search-dropdown"></div>
         </div>
-        <button id="btn-share-app" class="icon-btn" title="Share app & invite ski group">
-          📤 <span class="install-btn-label">Share</span>
-        </button>
         <button id="btn-install-app" class="icon-btn install-cta" title="Install on iPhone or Android">
-          📱 <span class="install-btn-label">Install App</span>
+          📱 <span>Install</span>
+        </button>
+        <button id="btn-share-app" class="icon-btn" title="Share app & invite ski group">
+          📤 <span class="share-btn-label">Share</span>
         </button>
         <button id="btn-minimize-header" class="icon-btn" title="Minimize top information bar" aria-label="Minimize top bar">⌃</button>
       </div>
@@ -100,6 +100,17 @@
 
             <div id="gps-banner" class="gps-banner">
               <div id="gps-banner-msg"></div>
+            </div>
+          </div>
+
+          <!-- QUICK INSTALL ON IPHONE & ANDROID BAR -->
+          <div id="sidebar-install-card" class="panel-card install-sidebar-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <div>
+                <div style="font-size:12.5px;font-weight:800;color:#f8fafc;">📱 Load on iPhone / Android</div>
+                <div style="font-size:11px;color:#94a3b8;">Install full-screen with offline maps &amp; GPS</div>
+              </div>
+              <button id="btn-sidebar-install" class="btn-primary" style="flex:0 0 auto;padding:7px 12px;font-size:11.5px;">Install App</button>
             </div>
           </div>
 
@@ -614,11 +625,23 @@
         <button id="btn-trigger-native-install" class="btn-primary">Install Now</button>
       </div>
 
+      <div class="install-qr-row">
+        <img id="install-qr-img" alt="QR code to open on iPhone or Android" class="install-qr-img" />
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:12.5px;font-weight:800;color:#f8fafc;margin-bottom:4px;">Open Directly on Your Phone</div>
+          <div class="lift-sub" style="margin-bottom:7px;">Point your iPhone or Android camera at this QR code, or copy the link below:</div>
+          <div style="display:flex;gap:6px;">
+            <input id="install-url-input" class="text-input" type="url" readonly style="font-size:11.5px;padding:6px 8px;" />
+            <button id="btn-copy-install-url" class="btn-secondary" type="button" style="padding:6px 10px;white-space:nowrap;">Copy</button>
+          </div>
+        </div>
+      </div>
+
       <div class="install-grid">
         <div class="install-os-card" id="card-ios">
           <div class="os-title">🍎 iPhone / iPad (Safari)</div>
           <ol class="install-steps">
-            <li>Open this app's <strong>HTTPS link</strong> in <strong>Safari</strong>.</li>
+            <li>Open this link in <strong>Safari</strong>.</li>
             <li>Tap the <strong>Share</strong> icon (<strong>⎋</strong>) at the bottom of Safari.</li>
             <li>Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
           </ol>
@@ -627,7 +650,7 @@
         <div class="install-os-card" id="card-android">
           <div class="os-title">🤖 Android (Chrome / Edge)</div>
           <ol class="install-steps">
-            <li>Open this app's <strong>HTTPS link</strong> in <strong>Chrome</strong>.</li>
+            <li>Open this link in <strong>Chrome</strong>.</li>
             <li>Tap <strong>Install Now</strong> above, or tap the <strong>⋮ Menu</strong> in Chrome.</li>
             <li>Tap <strong>Install app</strong> / <strong>Add to Home screen</strong> to install natively.</li>
           </ol>

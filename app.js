@@ -1744,19 +1744,26 @@
   function bindPwaControls() {
     const modal = $('install-modal');
     const installBtn = $('btn-install-app');
+    const sidebarInstallBtn = $('btn-sidebar-install');
+    const sidebarInstallCard = $('sidebar-install-card');
     const closeBtn = $('btn-close-install');
     const nativeBox = $('native-install-banner');
     const nativeBtn = $('btn-trigger-native-install');
     const statusSub = $('install-status-sub');
     const iosCard = $('card-ios');
     const androidCard = $('card-android');
+    const qrImg = $('install-qr-img');
+    const urlInput = $('install-url-input');
+    const copyUrlBtn = $('btn-copy-install-url');
 
     const syncPwaUi = (status) => {
       if (status.isStandalone) {
         if (installBtn) installBtn.style.display = 'none';
+        if (sidebarInstallCard) sidebarInstallCard.style.display = 'none';
         if (statusSub) statusSub.textContent = 'Installed & running in full-screen app mode';
       } else {
         if (installBtn) installBtn.style.display = '';
+        if (sidebarInstallCard) sidebarInstallCard.style.display = '';
       }
 
       if (nativeBox) {
@@ -1766,15 +1773,32 @@
       if (androidCard) androidCard.classList.toggle('highlighted', status.isAndroid);
     };
 
+    const openInstallModal = () => {
+      const status = window.WPPwa ? window.WPPwa.getStatus() : {};
+      syncPwaUi(status);
+      const appUrl = `${window.location.origin}${window.location.pathname}`;
+      if (urlInput) urlInput.value = appUrl;
+      if (qrImg) {
+        qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=6&data=${encodeURIComponent(appUrl)}`;
+      }
+      modal.classList.add('open');
+    };
+
     if (window.WPPwa) {
       window.WPPwa.init(syncPwaUi);
     }
 
-    if (installBtn) {
-      installBtn.addEventListener('click', () => {
-        const status = window.WPPwa ? window.WPPwa.getStatus() : {};
-        syncPwaUi(status);
-        modal.classList.add('open');
+    if (installBtn) installBtn.addEventListener('click', openInstallModal);
+    if (sidebarInstallBtn) sidebarInstallBtn.addEventListener('click', openInstallModal);
+
+    if (copyUrlBtn) {
+      copyUrlBtn.addEventListener('click', () => {
+        const appUrl = `${window.location.origin}${window.location.pathname}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(appUrl).then(() => showToast('App link copied!')).catch(() => showToast('App link copied!'));
+        } else {
+          showToast('App link copied!');
+        }
       });
     }
 
