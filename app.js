@@ -1,7 +1,7 @@
 // Winter Park Ski Tracker — Main UI Controller
 
 (() => {
-  const { DIFFICULTY, TERRITORIES, RESORT_CONDITIONS, LIFTS, RUNS, LANDMARKS, SIM_ROUTES } = window.WPData;
+  const { DIFFICULTY, TERRITORIES, RESORT_CONDITIONS, LIFTS, RUNS, LANDMARKS } = window.WPData;
 
   let activeTab = 'track';
   let activeGroupSubTab = 'roster'; // 'roster' | 'chat'
@@ -52,7 +52,6 @@
     renderHeaderConditions();
     renderTerritoryBar();
     renderDifficultyBar();
-    populateRouteSelect();
     populateFilterSelects();
 
     window.WPMap.init($('map-container'), {
@@ -180,10 +179,8 @@
     const dot = $('live-status-dot');
     const sub = $('live-header-sub');
     if (lf && dot && sub) {
-      dot.className = 'live-dot ' + (lf.mode === 'demo' ? 'demo' : (summary.openCount === 0 ? 'closed' : ''));
-      if (lf.mode === 'demo') {
-        sub.textContent = `DEMO MODE · Simulated Peak Day (${lf.mtTimeStr})`;
-      } else if (summary.openCount === 0) {
+      dot.className = 'live-dot ' + (summary.openCount === 0 ? 'closed' : '');
+      if (summary.openCount === 0) {
         sub.textContent = `Winter Park Closed · ${lf.mtTimeStr} · ${lf.nextOpenStr}`;
       } else {
         sub.textContent = `${lf.sourceLabel}${lf.weatherLive ? ' + Live Weather' : ''} · ${lf.mtTimeStr}`;
@@ -239,15 +236,6 @@
       if (window.WPRealMap) window.WPRealMap.setDifficulties(activeSet);
       syncActive(activeSet);
     });
-  }
-
-  function populateRouteSelect() {
-    const html = window.WPData.SIM_ROUTES.map(r => `
-      <option value="${r.id}">${r.name} — ${r.badge}</option>
-    `).join('');
-    $('sim-route-select').innerHTML = html;
-    const memberRouteSel = $('new-member-route');
-    if (memberRouteSel) memberRouteSel.innerHTML = html;
   }
 
   function populateFilterSelects() {
@@ -385,58 +373,16 @@
     }
   }
 
-  // === TRACKER CONTROLS & RENDERING ===
+  // === LIVE GPS TRACKER CONTROLS & RENDERING ===
   function bindTrackerControls() {
-    $('mode-sim-btn').addEventListener('click', () => {
-      $('mode-sim-btn').classList.add('active');
-      $('mode-gps-btn').classList.remove('active');
-      $('sim-controls-wrap').style.display = '';
-      $('gps-banner').classList.remove('show');
-      if (window.WPGroup) window.WPGroup.setHideDemoUsers(false);
-      if (window.WPTracker.state.isRunning) {
-        window.WPTracker.startSimulation($('sim-route-select').value);
-      }
-    });
-
-    $('mode-gps-btn').addEventListener('click', async () => {
-      $('mode-gps-btn').classList.add('active');
-      $('mode-sim-btn').classList.remove('active');
-      $('sim-controls-wrap').style.display = 'none';
-      if (window.WPGroup) window.WPGroup.setHideDemoUsers(true);
-      closeInspector();
-      if (window.WPPermissions) {
-        await window.WPPermissions.activateForTracking({ currentFollowUser: followUser });
-      }
-      window.WPTracker.startRealGps();
-      showToast('Live GPS active — demo users removed from map');
-    });
-
-    $('btn-switch-sim').addEventListener('click', () => {
-      $('mode-sim-btn').click();
-      window.WPTracker.startSimulation($('sim-route-select').value);
-      showToast('Switched to Winter Park On-Mountain Simulator');
-    });
-
-    $('sim-route-select').addEventListener('change', (e) => {
-      if (window.WPTracker.state.isRunning && window.WPTracker.state.mode === 'sim') {
-        window.WPTracker.startSimulation(e.target.value);
-      }
-    });
-
     $('btn-track-main').addEventListener('click', async () => {
       const st = window.WPTracker.state;
       if (!st.isRunning) {
         if (window.WPPermissions) {
           await window.WPPermissions.activateForTracking({ currentFollowUser: followUser });
         }
-        const isGps = $('mode-gps-btn').classList.contains('active');
-        if (isGps) {
-          window.WPTracker.startRealGps();
-          showToast('Live GPS tracking ON — permissions & wake lock active');
-        } else {
-          window.WPTracker.startSimulation($('sim-route-select').value);
-          showToast('Tracking ON — saved previous settings snapshot');
-        }
+        window.WPTracker.startRealGps();
+        showToast('Live GPS tracking ON — permissions & wake lock active');
       } else {
         window.WPTracker.togglePause();
       }
@@ -474,22 +420,13 @@
       window.WPTracker.exportGPX();
       showToast('Exported Winter Park GPX track');
     });
-
-    document.querySelectorAll('.speed-pills .mini-pill').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const spd = Number(btn.getAttribute('data-speed'));
-        window.WPTracker.setSimSpeed(spd);
-        document.querySelectorAll('.speed-pills .mini-pill').forEach(b => b.classList.toggle('active', b === btn));
-      });
-    });
   }
 
   function renderTrackerUI(st) {
-    // Update Start / Pause / Off Buttons
     const mainBtn = $('btn-track-main');
     const stopBtn = $('btn-track-stop');
     if (!st.isRunning) {
-      mainBtn.textContent = '▶ Start Ski Tracking';
+      mainBtn.textContent = '▶ Start Live GPS';
       mainBtn.classList.remove('paused');
       if (stopBtn) stopBtn.style.display = 'none';
     } else if (st.isPaused) {
@@ -504,14 +441,14 @@
 
     // GPS Banner if outside 2-mile Winter Park tracking radius or permission denied
     const banner = $('gps-banner');
-    if (st.mode === 'gps' && (st.gpsStatus === 'outside-resort' || st.gpsStatus === 'denied' || st.gpsStatus === 'unsupported')) {
+    if (st.isRunning && (st.gpsStatus === 'outside-resort' || st.gpsStatus === 'denied' || st.gpsStatus === 'unsupported')) {
       const distText = typeof st.distanceFromMountainMi === 'number' && st.distanceFromMountainMi > 0
         ? `${st.distanceFromMountainMi.toFixed(1)} mi from Winter Park`
         : `${st.lat.toFixed(3)}°, ${st.lng.toFixed(3)}°`;
       const msg = st.gpsStatus === 'denied'
-        ? 'Location permission was denied. Enable GPS on the mountain or try the live simulator.'
+        ? 'Location permission was denied. Enable GPS in browser or phone Settings to track your location.'
         : st.gpsStatus === 'unsupported'
-        ? 'Browser geolocation is unavailable here.'
+        ? 'Browser geolocation is unavailable on this device.'
         : `You are ${distText} — live tracking works on Winter Park Resort and up to 2 miles from the mountain.`;
       $('gps-banner-msg').textContent = msg;
       banner.classList.add('show');
@@ -522,10 +459,13 @@
     // Live Activity Banner
     const actBadge = $('activity-badge');
     const actName = $('activity-name');
-    actBadge.className = 'activity-badge ' + (st.activity === 'ski' ? 'ski' : st.activity === 'lift' ? 'lift' : '');
+    actBadge.className = 'activity-badge ' + (st.activity === 'ski' || st.activity === 'approach' ? 'ski' : st.activity === 'lift' ? 'lift' : '');
     if (!st.isRunning) {
       actBadge.textContent = 'STANDBY';
-      actName.innerHTML = 'Ready at Winter Park Base';
+      actName.innerHTML = 'GPS Standby · Tap Start Live GPS';
+    } else if (!st.hasRealGpsFix) {
+      actBadge.textContent = 'LOCATING';
+      actName.innerHTML = 'Acquiring live GPS signal...';
     } else if (st.currentEntity?.kind === 'approach') {
       actBadge.textContent = 'WITHIN 2 MI';
       actName.innerHTML = `<span>📍 ${st.currentEntity.name}</span>`;
@@ -536,7 +476,7 @@
       actBadge.textContent = 'ON LIFT';
       actName.innerHTML = `<span class="diff-badge lift-tag">↑</span> <span>${st.currentEntity.name}</span>`;
     } else {
-      actBadge.textContent = 'TRACKING';
+      actBadge.textContent = 'LIVE GPS';
       actName.innerHTML = 'Winter Park Resort';
     }
 
@@ -549,9 +489,8 @@
     $('stat-time').textContent = formatDuration(st.elapsedSec);
     $('stat-runs-summary').textContent = `${st.runsCount} runs · ${st.liftsCount} lifts`;
 
-    // Sync BOTH Map Views (Illustrated SVG + Real Winter Park Leaflet Map)
-    // In Live GPS mode, only show the user beacon once a real in-bounds Winter Park GPS fix is received
-    const showUserMarker = st.isRunning && (st.mode === 'sim' || st.hasRealGpsFix);
+    // Sync BOTH Map Views — ONLY show beacon when a real in-bounds GPS fix is active
+    const showUserMarker = st.isRunning && st.hasRealGpsFix;
     window.WPMap.updateUserPosition({
       x: st.x,
       y: st.y,
@@ -607,27 +546,16 @@
       renderLiftsUI(window.WPLifts.getSnapshot());
     });
 
-    $('btn-refresh-waits').addEventListener('click', async () => {
-      if (window.WPLiveFeed && window.WPLiveFeed.state.mode === 'live') {
+    const doLiveRefresh = async () => {
+      if (window.WPLiveFeed) {
         await window.WPLiveFeed.refreshLive();
-        showToast('Refreshed live Winter Park weather & lift status');
-      } else {
-        window.WPLifts.simulateQueueTick();
-        showToast('Refreshed Demo Mode lift waits');
+        showToast('Synced live Winter Park lifts, runs & weather');
       }
-    });
+    };
 
-    const btnLive = $('btn-data-live');
-    const btnDemo = $('btn-data-demo');
-    if (btnLive && btnDemo && window.WPLiveFeed) {
-      btnLive.addEventListener('click', async () => {
-        await window.WPLiveFeed.setMode('live');
-        showToast('Switched to Live Winter Park status & weather');
-      });
-      btnDemo.addEventListener('click', async () => {
-        await window.WPLiveFeed.setMode('demo');
-        showToast('Switched to Demo Mode (simulated open ski day)');
-      });
+    $('btn-refresh-waits').addEventListener('click', doLiveRefresh);
+    if ($('btn-refresh-live-top')) {
+      $('btn-refresh-live-top').addEventListener('click', doLiveRefresh);
     }
   }
 
@@ -636,32 +564,22 @@
     const lf = window.WPLiveFeed ? window.WPLiveFeed.state : null;
 
     if (lf) {
-      const btnLive = $('btn-data-live');
-      const btnDemo = $('btn-data-demo');
-      if (btnLive) btnLive.classList.toggle('active', lf.mode === 'live');
-      if (btnDemo) btnDemo.classList.toggle('active', lf.mode === 'demo');
-
       const titleEl = $('live-feed-title');
       const subEl = $('live-feed-sub');
       const bannerEl = $('mountain-hours-banner');
-      if (titleEl) {
-        titleEl.textContent = lf.mode === 'demo' ? 'Demo Mode (Simulated Day)' : lf.sourceLabel;
-      }
+      if (titleEl) titleEl.textContent = lf.sourceLabel;
       if (subEl) {
         subEl.textContent = `${lf.mtTimeStr}${lf.weatherLive ? ' · Live Open-Meteo Weather' : ''}${lf.lastFetchedStr ? ` · Synced ${lf.lastFetchedStr}` : ''}`;
       }
       if (bannerEl) {
-        if (lf.mode === 'demo') {
-          bannerEl.className = 'hours-banner demo';
-          bannerEl.textContent = `Showing simulated peak-day lift waits for testing. Switch to 🟢 Live for real Winter Park operating status (${lf.nextOpenStr}).`;
-        } else if (summary.openCount === 0) {
+        if (summary.openCount === 0) {
           bannerEl.className = 'hours-banner closed';
-          bannerEl.textContent = `🌙 All lifts are currently CLOSED (${lf.mtTimeStr}). ${lf.nextOpenStr}. Tap 🧪 Demo above to preview an open ski day.`;
+          bannerEl.textContent = `🌙 All lifts are currently CLOSED (${lf.mtTimeStr}). ${lf.nextOpenStr}.`;
         } else {
           bannerEl.className = 'hours-banner';
           bannerEl.textContent = lf.source === 'mtnpowder'
-            ? `✅ Synced with Winter Park Resort mountain feed (${lf.nextOpenStr}). Tap Report on any lift to share live wait times.`
-            : `✅ Within Winter Park operating hours (${lf.nextOpenStr}). Wait times are skier-reported—tap Report on any lift to share a line wait.`;
+            ? `✅ Live Winter Park Resort feed (${lf.nextOpenStr}). Tap Report on any open lift to share live wait times.`
+            : `✅ Within Winter Park operating hours (${lf.nextOpenStr}). Tap Report on any open lift to share a line wait.`;
         }
       }
     }
@@ -671,10 +589,9 @@
     $('lifts-avg-val').textContent = summary.avgWait === null ? '--' : `${summary.avgWait}m`;
     $('lifts-shortest-val').textContent = summary.shortest ? `${summary.shortest.waitMin}m` : '--';
 
-    // Beat the Crowds tips
     const tipsWrap = $('crowd-tips-wrap');
     if (summary.openCount === 0) {
-      tipsWrap.innerHTML = `<div class="empty-state">Lifts are currently closed. Crowd tips appear during open hours or in Demo Mode.</div>`;
+      tipsWrap.innerHTML = `<div class="empty-state">Lifts are currently closed. Crowd tips appear during open hours when waits are reported.</div>`;
     } else if (summary.tips.length) {
       tipsWrap.innerHTML = summary.tips.map(t => `
         <div class="crowd-tip" data-alt-lift="${t.alt.id}">
@@ -941,7 +858,12 @@
         lastChatRenderKey = '';
 
         if (startGps) {
-          $('mode-gps-btn').click();
+          if (!window.WPTracker.state.isRunning) {
+            if (window.WPPermissions) {
+              await window.WPPermissions.activateForTracking({ currentFollowUser: followUser });
+            }
+            window.WPTracker.startRealGps();
+          }
         }
         if (res && res.group) {
           const verb = res.action === 'created' ? 'Created' : res.action === 'joined' ? 'Joined' : 'Updated';
@@ -1071,7 +993,7 @@
       addForm.reset();
       $('edit-member-id').value = '';
       $('member-form-title').textContent = 'Add Individual User to Group';
-      $('btn-submit-member').textContent = 'Save User & Track';
+      $('btn-submit-member').textContent = 'Save User';
       syncMemberSwatches('#ec4899');
     };
 
@@ -1097,7 +1019,6 @@
       const name = $('new-member-name').value.trim();
       const skill = $('new-member-skill') ? $('new-member-skill').value : 'blue';
       const phone = $('new-member-phone') ? $('new-member-phone').value.trim() : '';
-      const routeId = $('new-member-route').value;
       if (!name) return;
 
       if (editId) {
@@ -1105,8 +1026,7 @@
           name,
           color: selectedMemberColor,
           skill,
-          phone,
-          routeId
+          phone
         });
         addForm.classList.remove('open');
         resetMemberForm();
@@ -1116,14 +1036,12 @@
           name,
           color: selectedMemberColor,
           skill,
-          phone,
-          routeId
+          phone
         });
         addForm.classList.remove('open');
         resetMemberForm();
         if (added) {
-          focusMember(added);
-          showToast(`Added ${added.name} to ${window.WPGroup.state.activeGroupName} (tracking ON)`);
+          showToast(`Added ${added.name} to ${window.WPGroup.state.activeGroupName}`);
         }
       }
     });
@@ -1137,7 +1055,6 @@
       $('new-member-name').value = member.name || '';
       if ($('new-member-skill')) $('new-member-skill').value = member.skill || 'blue';
       if ($('new-member-phone')) $('new-member-phone').value = member.phone || '';
-      if ($('new-member-route') && member.routeId) $('new-member-route').value = member.routeId;
       syncMemberSwatches(member.color || '#ec4899');
       addForm.classList.add('open');
       addForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1174,12 +1091,9 @@
     const switcher = $('group-switcher-select');
     if (switcher) {
       const desiredHtml = gState.groups.map(grp => {
-        const visMembers = gState.hideDemoUsers
-          ? grp.members.filter(m => !m.isDemo)
-          : grp.members;
-        const liveCnt = grp.masterEnabled ? visMembers.filter(m => m.trackingEnabled).length : 0;
+        const liveCnt = grp.masterEnabled ? grp.members.filter(m => m.trackingEnabled).length : 0;
         const unreadTag = grp.unreadCount ? ` · 💬${grp.unreadCount}` : '';
-        return `<option value="${grp.id}" ${grp.id === gState.activeGroupId ? 'selected' : ''}>${escapeHtml(grp.name)} (${liveCnt}/${visMembers.length}${unreadTag})</option>`;
+        return `<option value="${grp.id}" ${grp.id === gState.activeGroupId ? 'selected' : ''}>${escapeHtml(grp.name)} (${liveCnt}/${grp.members.length}${unreadTag})</option>`;
       }).join('');
       if (switcher.innerHTML !== desiredHtml) switcher.innerHTML = desiredHtml;
       switcher.value = gState.activeGroupId;
@@ -1213,9 +1127,9 @@
 
     $('group-master-sub').textContent = !gState.masterEnabled
       ? 'Group tracking paused — map pins hidden'
-      : gState.hideDemoUsers && total === 0
-      ? 'Live GPS mode — demo skiers removed'
-      : `${activeCount} of ${total} skiers sharing live location`;
+      : total === 0
+      ? 'No group members added yet'
+      : `${activeCount} of ${total} skiers tracking enabled`;
 
     // Render Group Chat Thread (only when messages or active group changed so scroll stays steady)
     renderGroupChat(gState);
@@ -1226,40 +1140,39 @@
 
     const listEl = $('group-member-list');
     if (!total) {
-      listEl.innerHTML = gState.hideDemoUsers
-        ? `<div class="empty-state">Demo skiers are removed in <strong>Live GPS</strong> mode. Tap <strong>＋ Add Person</strong> or <strong>📤 Share</strong> to invite real skiers to this group.</div>`
-        : `<div class="empty-state">No skiers in your group yet. Click "＋ Add Person" to invite someone.</div>`;
+      listEl.innerHTML = `<div class="empty-state">No skiers in <strong>${escapeHtml(gState.activeGroupName)}</strong> yet. Tap <strong>＋ Add Person</strong> or <strong>📤 Share</strong> to invite your ski crew.</div>`;
       return;
     }
 
     listEl.innerHTML = gState.members.map(m => {
-      const isLive = gState.masterEnabled && m.trackingEnabled;
-      const distYou = isLive ? window.WPGroup.getDistanceFromPoint(m, myLat, myLng) : null;
+      const hasGps = typeof m.lat === 'number' && typeof m.lng === 'number';
+      const isLive = gState.masterEnabled && m.trackingEnabled && hasGps;
+      const distYou = isLive && window.WPTracker.state.hasRealGpsFix ? window.WPGroup.getDistanceFromPoint(m, myLat, myLng) : null;
       const distMeet = isLive && meetupLm && meetupLm.gps
         ? window.WPGroup.getDistanceFromPoint(m, meetupLm.gps[0], meetupLm.gps[1])
         : null;
-      const statusBadge = !isLive
+      const statusBadge = !m.trackingEnabled || !gState.masterEnabled
         ? '<span style="color:#64748b;">Tracking Off</span>'
-        : m.activity === 'ski'
-        ? `${diffBadgeHtml(m.currentDifficulty)} <span>${m.currentName} · ${m.speedMph} mph</span>`
-        : `<span class="diff-badge lift-tag">↑</span> <span>${m.currentName}</span>`;
+        : hasGps
+        ? `<span>📍 ${escapeHtml(m.statusText || 'Live GPS')}</span>`
+        : `${diffBadgeHtml(m.skill || 'blue')} <span style="color:#94a3b8;">Waiting for live GPS</span>`;
 
       return `
-        <div class="member-card ${isLive ? '' : 'tracking-off'}" data-member-id="${m.id}">
+        <div class="member-card ${m.trackingEnabled && gState.masterEnabled ? '' : 'tracking-off'}" data-member-id="${m.id}">
           <div class="member-top">
             <div class="member-id" data-locate-member="${m.id}">
               <div class="member-avatar" style="background:${m.color};">${m.initials}</div>
               <div style="min-width:0;">
                 <div class="member-name">
-                  <span>${m.name}</span>
-                  ${isLive ? `<span style="font-size:10px;color:#86efac;font-weight:700;">● LIVE</span>` : `<span style="font-size:10px;color:#64748b;font-weight:700;">OFF</span>`}
+                  <span>${escapeHtml(m.name)}</span>
+                  ${isLive ? `<span style="font-size:10px;color:#86efac;font-weight:700;">● LIVE</span>` : m.trackingEnabled && gState.masterEnabled ? `<span style="font-size:10px;color:#7dd3fc;font-weight:700;">READY</span>` : `<span style="font-size:10px;color:#64748b;font-weight:700;">OFF</span>`}
                 </div>
                 <div class="member-status" style="display:flex;align-items:center;gap:5px;">
                   ${statusBadge}
                 </div>
               </div>
             </div>
-            <label class="switch sm" title="Toggle tracking for ${m.name}">
+            <label class="switch sm" title="Toggle tracking for ${escapeHtml(m.name)}">
               <input type="checkbox" data-member-toggle="${m.id}" ${m.trackingEnabled ? 'checked' : ''} />
               <span class="switch-slider"></span>
             </label>
@@ -1267,8 +1180,8 @@
           <div class="member-bottom">
             <div>
               ${isLive
-                ? `${m.elev.toLocaleString()}' · ${Math.round(m.verticalFt).toLocaleString()}' vert${m.phone ? ` · 📞 ${escapeHtml(m.phone)}` : distMeet ? ` · 🚩 ${distMeet}` : distYou ? ` · ${distYou} away` : ''}`
-                : `${Math.round(m.verticalFt).toLocaleString()}' vert today${m.phone ? ` · 📞 ${escapeHtml(m.phone)}` : ' · Location hidden'}`}
+                ? `${m.elev ? m.elev.toLocaleString() + "' · " : ''}${m.phone ? `📞 ${escapeHtml(m.phone)}` : distMeet ? `🚩 ${distMeet}` : distYou ? `${distYou} away` : 'Live GPS'}`
+                : `${m.phone ? `📞 ${escapeHtml(m.phone)}` : 'No live GPS ping yet'}`}
             </div>
             <div class="member-actions">
               <button class="icon-xs-btn" data-edit-member="${m.id}" title="Edit user info">✎</button>
@@ -1380,40 +1293,42 @@
   }
 
   function focusMember(member) {
-    if (!window.WPGroup.state.masterEnabled || !member.trackingEnabled) {
-      showToast(`${member.name} has tracking turned OFF`);
+    if (!window.WPGroup.state.masterEnabled || !member.trackingEnabled || typeof member.lat !== 'number') {
       openMemberInspector(member);
       return;
     }
-    window.WPMap.centerOn(member.x, member.y, 2.0, true);
-    if (window.WPRealMap && typeof member.lat === 'number') {
+    if (typeof member.x === 'number' && typeof member.y === 'number') {
+      window.WPMap.centerOn(member.x, member.y, 2.0, true);
+    }
+    if (window.WPRealMap) {
       window.WPRealMap.focusPoint(member.lat, member.lng, 15);
     }
     openMemberInspector(member);
   }
 
   function openMemberInspector(member) {
-    const live = window.WPGroup.state.masterEnabled && member.trackingEnabled;
-    const dist = live ? window.WPGroup.getDistanceFromPoint(member, window.WPTracker.state.lat, window.WPTracker.state.lng) : '--';
+    const hasGps = typeof member.lat === 'number' && typeof member.lng === 'number';
+    const live = window.WPGroup.state.masterEnabled && member.trackingEnabled && hasGps;
+    const dist = live && window.WPTracker.state.hasRealGpsFix ? window.WPGroup.getDistanceFromPoint(member, window.WPTracker.state.lat, window.WPTracker.state.lng) : '--';
     const card = $('inspector-card');
     card.innerHTML = `
       <div class="inspector-head">
         <div style="display:flex;align-items:center;gap:9px;">
           <div class="member-avatar" style="background:${member.color};width:34px;height:34px;">${member.initials}</div>
           <div>
-            <div class="inspector-title">${member.name}</div>
-            <div class="lift-sub">${live ? `${member.statusText} · ${territoryName(member.territory)}` : 'Location sharing paused'}</div>
+            <div class="inspector-title">${escapeHtml(member.name)}</div>
+            <div class="lift-sub">${live ? escapeHtml(member.statusText || 'Live GPS') : member.trackingEnabled ? 'Waiting for live GPS signal' : 'Location sharing paused'}</div>
           </div>
         </div>
         <button class="close-x" id="insp-close">×</button>
       </div>
       <div class="inspector-grid">
         <div class="insp-metric"><span>Speed</span><strong>${live ? member.speedMph + ' mph' : '--'}</strong></div>
-        <div class="insp-metric"><span>Elevation</span><strong>${live ? member.elev.toLocaleString() + "'" : '--'}</strong></div>
+        <div class="insp-metric"><span>Elevation</span><strong>${live && member.elev ? member.elev.toLocaleString() + "'" : '--'}</strong></div>
         <div class="insp-metric"><span>From You</span><strong>${dist || '--'}</strong></div>
       </div>
       <div class="lift-sub" style="margin-bottom:10px;">
-        Vertical today: <strong>${Math.round(member.verticalFt).toLocaleString()}'</strong> · ${member.runsCount} runs logged
+        ${member.phone ? `Contact: <strong>${escapeHtml(member.phone)}</strong> · ` : ''}Skill: ${DIFFICULTY[member.skill || 'blue']?.shortLabel || 'Blue'}
       </div>
       <div class="inspector-actions">
         <button class="btn-primary" id="insp-toggle-member">${member.trackingEnabled ? '⏸ Turn Tracking Off' : '▶ Turn Tracking On'}</button>
@@ -1458,10 +1373,11 @@
   }
 
   function renderRunsDirectory() {
+    const allRuns = window.WPLiveFeed ? window.WPLiveFeed.getDirectoryRuns() : RUNS;
     const isClosedRun = (r) => window.WPLiveFeed ? window.WPLiveFeed.isTrailClosed(r.name, r) : (r.liveStatus === 'closed');
-    const openTotal = RUNS.filter(r => !isClosedRun(r)).length;
-    const closedTotal = RUNS.length - openTotal;
-    const groomedOpen = RUNS.filter(r => !isClosedRun(r) && r.groomed).length;
+    const openTotal = allRuns.filter(r => !isClosedRun(r)).length;
+    const closedTotal = allRuns.length - openTotal;
+    const groomedOpen = allRuns.filter(r => !isClosedRun(r) && r.groomed).length;
 
     const openValEl = $('runs-open-val');
     const closedValEl = $('runs-closed-val');
@@ -1470,7 +1386,7 @@
     if (closedValEl) closedValEl.textContent = closedTotal;
     if (groomedValEl) groomedValEl.textContent = groomedOpen;
 
-    const filtered = RUNS.filter(r => {
+    const filtered = allRuns.filter(r => {
       const closed = isClosedRun(r);
       const tOk = runTerritoryFilter === 'all' || r.territory === runTerritoryFilter;
       const dOk = runDiffFilter === 'all' || r.difficulty === runDiffFilter;
@@ -1487,13 +1403,16 @@
 
     listEl.innerHTML = filtered.map(run => {
       const closed = isClosedRun(run);
+      const meta = run.topElev && run.bottomElev
+        ? `${territoryName(run.territory)} · ${(run.topElev - run.bottomElev).toLocaleString()}' vert · ${run.lengthMi} mi`
+        : `${territoryName(run.territory)} · Live Resort Feed`;
       return `
       <div class="run-card ${closed ? 'is-closed' : ''}" data-run-id="${run.id}">
         <div class="run-card-info">
           ${diffBadgeHtml(run.difficulty)}
           <div style="min-width:0;">
-            <div class="run-card-title">${run.name}</div>
-            <div class="run-card-sub">${territoryName(run.territory)} · ${(run.topElev - run.bottomElev).toLocaleString()}' vert · ${run.lengthMi} mi</div>
+            <div class="run-card-title">${escapeHtml(run.name)}</div>
+            <div class="run-card-sub">${meta}</div>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
@@ -1506,7 +1425,8 @@
 
     listEl.querySelectorAll('.run-card').forEach(card => {
       card.addEventListener('click', () => {
-        const run = RUNS.find(r => r.id === card.getAttribute('data-run-id'));
+        const id = card.getAttribute('data-run-id');
+        const run = allRuns.find(r => r.id === id);
         if (run) focusRun(run);
       });
     });
@@ -1549,16 +1469,19 @@
   }
 
   function openRunInspector(run) {
-    const d = DIFFICULTY[run.difficulty];
+    const d = DIFFICULTY[run.difficulty] || DIFFICULTY.blue;
     const lift = LIFTS.find(l => l.id === run.liftId);
     const closed = window.WPLiveFeed ? window.WPLiveFeed.isTrailClosed(run.name, run) : (run.liveStatus === 'closed');
+    const vertStr = run.topElev && run.bottomElev ? `${(run.topElev - run.bottomElev).toLocaleString()}'` : '--';
+    const lenStr = run.lengthMi ? `${run.lengthMi} mi` : '--';
+    const elevLine = run.topElev && run.bottomElev ? ` · ${run.topElev.toLocaleString()}' → ${run.bottomElev.toLocaleString()}'` : '';
     const card = $('inspector-card');
     card.innerHTML = `
       <div class="inspector-head">
         <div>
           <div class="inspector-title">
             ${diffBadgeHtml(run.difficulty)}
-            <span>${run.name}</span>
+            <span>${escapeHtml(run.name)}</span>
             <span class="run-status-pill ${closed ? 'closed' : 'open'}">${closed ? 'CLOSED' : 'OPEN'}</span>
           </div>
           <div class="lift-sub">${territoryName(run.territory)} · ${d.label}${!closed && run.groomed ? ' · Groomed Corduroy' : closed ? ' · Currently Closed (Shown Red on Map)' : ' · Natural / Ungroomed'}</div>
@@ -1567,28 +1490,20 @@
       </div>
       <div class="inspector-grid">
         <div class="insp-metric"><span>Status</span><strong style="color:${closed ? '#f87171' : '#86efac'}">${closed ? 'CLOSED' : 'OPEN'}</strong></div>
-        <div class="insp-metric"><span>Vertical</span><strong>${(run.topElev - run.bottomElev).toLocaleString()}'</strong></div>
-        <div class="insp-metric"><span>Length</span><strong>${run.lengthMi} mi</strong></div>
+        <div class="insp-metric"><span>Vertical</span><strong>${vertStr}</strong></div>
+        <div class="insp-metric"><span>Length</span><strong>${lenStr}</strong></div>
       </div>
       <div class="lift-sub" style="margin-bottom:10px;">
-        Accessed via <strong>${lift ? lift.name : 'Resort Lift'}</strong> ${lift && lift.status === 'open' && typeof lift.waitMin === 'number' ? `(${lift.waitMin}m line)` : lift && lift.status === 'closed' ? '(Closed)' : ''} · ${run.topElev.toLocaleString()}' → ${run.bottomElev.toLocaleString()}'
+        ${lift ? `Accessed via <strong>${lift.name}</strong> ${lift.status === 'open' && typeof lift.waitMin === 'number' ? `(${lift.waitMin}m line)` : lift.status === 'closed' ? '(Closed)' : ''}` : `Live Winter Park Trail Report`}${elevLine}
       </div>
       <div class="inspector-actions">
-        <button class="btn-primary" id="insp-ski-run">${closed ? '⛷ Simulate Run' : '⛷ Ski This Run'}</button>
-        ${lift ? `<button class="btn-secondary" id="insp-view-lift">Lift Info</button>` : ''}
+        ${lift ? `<button class="btn-primary" id="insp-view-lift">🚡 View Access Lift</button>` : `<button class="btn-primary" id="insp-close-btn">Close</button>`}
       </div>
     `;
     card.classList.add('open');
 
     $('insp-close').addEventListener('click', closeInspector);
-    $('insp-ski-run').addEventListener('click', () => {
-      $('mode-sim-btn').classList.add('active');
-      $('mode-gps-btn').classList.remove('active');
-      $('sim-controls-wrap').style.display = '';
-      window.WPTracker.skiSingleRun(run);
-      switchTab('track');
-      showToast(`Skiing ${run.name} (${d.shortLabel})`);
-    });
+    if ($('insp-close-btn')) $('insp-close-btn').addEventListener('click', closeInspector);
     if (lift && $('insp-view-lift')) {
       $('insp-view-lift').addEventListener('click', () => focusLift(lift));
     }
@@ -1624,18 +1539,13 @@
         ${lift.status !== 'open' ? `Status: ${lift.holdReason || 'Currently Closed'}` : `Elevation: ${lift.baseElev.toLocaleString()}' → ${lift.topElev.toLocaleString()}' · ${lift.capacityPerHr.toLocaleString()}/hr`}
       </div>
       <div class="inspector-actions">
-        <button class="btn-primary" id="insp-ride-lift">${lift.status === 'open' ? '🚡 Ride & Ski (Sim)' : '⛷ Simulate Lift & Run'}</button>
-        ${lift.status === 'open' ? '<button class="btn-secondary" id="insp-report-lift">Report Wait</button>' : ''}
+        ${lift.status === 'open' ? '<button class="btn-primary" id="insp-report-lift">⏱ Report Line Wait</button>' : '<button class="btn-secondary" id="insp-close-btn" style="flex:1;">Close</button>'}
       </div>
     `;
     card.classList.add('open');
 
     $('insp-close').addEventListener('click', closeInspector);
-    $('insp-ride-lift').addEventListener('click', () => {
-      window.WPTracker.rideSingleLift(lift.id);
-      switchTab('track');
-      showToast(`Simulating ${lift.name}`);
-    });
+    if ($('insp-close-btn')) $('insp-close-btn').addEventListener('click', closeInspector);
     if ($('insp-report-lift')) {
       $('insp-report-lift').addEventListener('click', () => {
         switchTab('lifts');

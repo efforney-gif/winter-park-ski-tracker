@@ -1,15 +1,11 @@
-// Winter Park Resort Live Data Engine
-// 1. Live Winter Park Weather (Summit 12,060' & Base 9,000') via Open-Meteo (free, CORS-enabled, no key)
-// 2. Official Winter Park Resort MtnPowder Mountain Report Feed (resortId=5) when reachable via browser
-// 3. Exact Colorado Mountain Time (America/Denver) operating schedule fallback (Weekdays 9a-4p, Weekends 8:30a-4p MT)
-// 4. Explicit Live vs Demo mode switcher so after-hours testing is always honest and transparent
+// Winter Park Resort Live Data Engine (100% Live Data — No Demo / Simulator Mode)
+// 1. Live Winter Park Weather (Summit 12,060' & Base 9,000') via Open-Meteo
+// 2. Official Winter Park Resort MtnPowder Mountain Report Feed (resortId=5) for real lift & all 172 trail statuses
+// 3. Exact Colorado Mountain Time (America/Denver) operating schedule fallback
 
 window.WPLiveFeed = (() => {
-  const MODE_KEY = 'wp_ski_data_mode_v1';
-
   const state = {
-    mode: 'live',            // 'live' | 'demo'
-    source: 'schedule',      // 'mtnpowder' | 'schedule' | 'demo'
+    source: 'schedule',      // 'mtnpowder' | 'schedule'
     sourceLabel: 'Live MT Schedule',
     weatherLive: false,
     isMountainOpen: false,
@@ -30,18 +26,13 @@ window.WPLiveFeed = (() => {
       totalCount: 0,
       feedTrailCount: 0,
       feedOpenCount: 0
-    }
+    },
+    allFeedTrails: [] // Complete live Winter Park trail list from MtnPowder
   };
 
   let listeners = [];
   let pollTimer = null;
-
-  // Live trail status map keyed by normalized trail name (populated from MtnPowder feed)
-  const liveTrailMap = new Map(); // normName -> { status: 'open'|'closed', groomed: bool, rawName: string }
-
-  // Snapshot of demo lift waits & run statuses so Demo Mode can restore realistic open-day values
-  const demoSnapshots = new Map();
-  const demoRunClosedIds = new Set(['alpha-chutes', 'west-headwall', 'south-headwall', 'the-comb', 'hole-in-the-wall']);
+  const liveTrailMap = new Map();
 
   function onUpdate(fn) {
     listeners.push(fn);
@@ -61,7 +52,27 @@ window.WPLiveFeed = (() => {
     return dirs[Math.round(deg / 22.5) % 16];
   }
 
-  // Exact Colorado Mountain Time (America/Denver) operating hours check
+  function mapFeedDifficulty(raw) {
+    const s = String(raw || '').toLowerCase();
+    if (s.includes('park') || s.includes('freestyle')) return 'park';
+    if (s.includes('double') || s.includes('extreme') || s.includes('expert')) return 'double-black';
+    if (s.includes('black') || s.includes('most')) return 'black';
+    if (s.includes('blue') && s.includes('black')) return 'blue-black';
+    if (s.includes('blue') || s.includes('more') || s.includes('inter')) return 'blue';
+    if (s.includes('green') || s.includes('eas') || s.includes('begin')) return 'green';
+    return 'blue';
+  }
+
+  function mapFeedTerritory(areaName) {
+    const s = String(areaName || '').toLowerCase();
+    if (s.includes('mary jane')) return 'mary-jane';
+    if (s.includes('parsenn')) return 'parsenn-bowl';
+    if (s.includes('vasquez')) return 'vasquez-ridge';
+    if (s.includes('eagle wind')) return 'eagle-wind';
+    if (s.includes('cirque')) return 'the-cirque';
+    return 'winter-park';
+  }
+
   function evaluateMountainSchedule() {
     const now = new Date();
     const parts = new Intl.DateTimeFormat('en-US', {
@@ -73,14 +84,14 @@ window.WPLiveFeed = (() => {
     }).formatToParts(now);
 
     const get = (type) => (parts.find(p => p.type === type) || {}).value || '';
-    const weekday = get('weekday'); // Mon..Sun
+    const weekday = get('weekday');
     const hour = parseInt(get('hour'), 10) || 0;
     const minute = parseInt(get('minute'), 10) || 0;
     const minsOfDay = hour * 60 + minute;
 
     const isWeekend = weekday === 'Sat' || weekday === 'Sun';
-    const openMins = isWeekend ? (8 * 60 + 30) : (9 * 60); // 8:30 AM Sat/Sun, 9:00 AM Mon-Fri
-    const closeMins = 16 * 60; // 4:00 PM MT
+    const openMins = isWeekend ? (8 * 60 + 30) : (9 * 60);
+    const closeMins = 16 * 60;
 
     const isOpen = minsOfDay >= openMins && minsOfDay < closeMins;
     const displayTime = new Intl.DateTimeFormat('en-US', {
@@ -105,7 +116,6 @@ window.WPLiveFeed = (() => {
     return { isOpen, isWeekend, displayTime };
   }
 
-  // Fetch REAL live Winter Park weather (Base 9,000' & Parsenn Summit 12,060') from Open-Meteo
   async function fetchLiveWeather() {
     try {
       const url = 'https://api.open-meteo.com/v1/forecast?latitude=39.8868,39.8520&longitude=-105.7625,-105.7725&elevation=2743,3676&current=temperature_2m,wind_speed_10m,wind_direction_10m,snow_depth&daily=snowfall_sum&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FDenver&forecast_days=2';
@@ -129,12 +139,10 @@ window.WPLiveFeed = (() => {
         state.weather.windDir = degToCompass(summitData.current.wind_direction_10m);
       }
       if (summitData && summitData.daily && Array.isArray(summitData.daily.snowfall_sum)) {
-        // snowfall_sum is returned in cm by Open-Meteo when precipitation_unit=inch isn't applied to snowfall, or inches; normalize safely
         const rawSnow = Number(summitData.daily.snowfall_sum[0] || 0);
         state.weather.snow24hIn = Math.round(rawSnow * 10) / 10;
       }
 
-      // Apply live weather to WPData.RESORT_CONDITIONS
       const rc = window.WPData.RESORT_CONDITIONS;
       if (state.weather.tempSummitF !== null) rc.tempSummitF = state.weather.tempSummitF;
       if (state.weather.tempBaseF !== null) rc.tempBaseF = state.weather.tempBaseF;
@@ -150,7 +158,6 @@ window.WPLiveFeed = (() => {
     }
   }
 
-  // Try official Winter Park Resort MtnPowder Feed (resortId=5)
   async function fetchMtnPowderFeed() {
     const urls = [
       'https://mtnpowder.com/feed?resortId=5',
@@ -167,9 +174,7 @@ window.WPLiveFeed = (() => {
           state.sourceLabel = 'Live Resort Feed';
           return true;
         }
-      } catch (_) {
-        // CORS or network block — fall back cleanly to Mountain Time live schedule
-      }
+      } catch (_) {}
     }
     return false;
   }
@@ -183,7 +188,6 @@ window.WPLiveFeed = (() => {
   }
 
   function applyMtnPowderData(json) {
-    // Handle both v1/v2 object and v3 { Resorts: [...] } formats
     const resort = Array.isArray(json.Resorts) ? json.Resorts[0] : json;
     if (!resort) return false;
 
@@ -192,13 +196,13 @@ window.WPLiveFeed = (() => {
     const feedTrails = [];
 
     areas.forEach(area => {
+      const areaName = area.Name || area.name || 'Winter Park';
       (area.Lifts || []).forEach(l => feedLifts.push(l));
-      (area.Trails || []).forEach(t => feedTrails.push(t));
+      (area.Trails || []).forEach(t => feedTrails.push({ ...t, _areaName: areaName }));
     });
 
     if (!feedLifts.length) return false;
 
-    // Update official snow report metrics if present
     const snow = resort.SnowReport || {};
     const rc = window.WPData.RESORT_CONDITIONS;
     const baseDepth = parseInt(snow.BaseArea?.BaseIn || snow.MidMountainArea?.BaseIn || snow.SummitArea?.BaseIn, 10);
@@ -206,7 +210,6 @@ window.WPLiveFeed = (() => {
     if (!isNaN(baseDepth) && baseDepth > 0) rc.baseDepthIn = baseDepth;
     if (!isNaN(snow24)) rc.snow24hIn = snow24;
 
-    // Match each of our 15 Winter Park lifts against live MtnPowder feed
     let matchedCount = 0;
     window.WPData.LIFTS.forEach(lift => {
       const key = normName(lift.name).replace('express', '').replace('the', '');
@@ -221,10 +224,10 @@ window.WPLiveFeed = (() => {
         matchedCount++;
         const st = mapResortLiftStatus(match.Status || match.status);
         lift.status = st;
-        lift.statusNote = match.Hours || match.Status || '';
         const reportedWait = parseInt(match.WaitTimeInMinutes ?? match.WaitTime, 10);
+        const userRep = window.WPLifts && window.WPLifts.getSnapshot().userReports.get(lift.id);
         if (st === 'open') {
-          lift.waitMin = !isNaN(reportedWait) ? reportedWait : null;
+          lift.waitMin = userRep ? userRep.waitMin : (!isNaN(reportedWait) ? reportedWait : null);
         } else {
           lift.waitMin = null;
           lift.holdReason = st === 'hold' ? (match.Status || 'Hold') : state.nextOpenStr;
@@ -232,48 +235,67 @@ window.WPLiveFeed = (() => {
       }
     });
 
-    // Store ALL live MtnPowder trail statuses for both curated RUNS and 140+ live OSM map runs
     liveTrailMap.clear();
+    state.allFeedTrails = [];
     let feedOpenCount = 0;
+
     if (feedTrails.length) {
-      feedTrails.forEach(ft => {
-        const rawName = ft.Name || ft.name || '';
+      feedTrails.forEach((ft, idx) => {
+        const rawName = (ft.Name || ft.name || '').trim();
         const rk = normName(rawName);
         if (!rk) return;
         const st = mapResortLiftStatus(ft.Status || ft.status) === 'open' ? 'open' : 'closed';
         const groomed = Boolean(ft.Grooming && String(ft.Grooming).toLowerCase() !== 'none' && String(ft.Grooming).toLowerCase() !== 'false');
         if (st === 'open') feedOpenCount++;
         liveTrailMap.set(rk, { status: st, groomed, rawName });
+
+        // Merge with curated trail metadata if matched, else include full live resort trail entry
+        const curated = window.WPData.RUNS.find(r => normName(r.name) === rk);
+        if (curated) {
+          curated.groomed = groomed;
+          curated.liveStatus = st;
+          state.allFeedTrails.push(curated);
+        } else {
+          state.allFeedTrails.push({
+            id: `live-trail-${idx}-${rk}`,
+            name: rawName,
+            territory: mapFeedTerritory(ft._areaName),
+            difficulty: mapFeedDifficulty(ft.Difficulty || ft.difficulty),
+            liftId: null,
+            topElev: null,
+            bottomElev: null,
+            lengthMi: null,
+            avgPitchPct: null,
+            groomed,
+            liveStatus: st,
+            fromLiveFeed: true
+          });
+        }
       });
 
       const mountainOpenByLifts = window.WPData.LIFTS.some(l => l.status === 'open');
       window.WPData.RUNS.forEach(run => {
         const rk = normName(run.name);
-        const match = liveTrailMap.get(rk);
-        if (match) {
-          run.groomed = match.groomed;
-          run.liveStatus = match.status;
-        } else {
-          // If trail wasn't matched by exact name, respect whether lifts are open right now
+        if (!liveTrailMap.has(rk)) {
           run.liveStatus = mountainOpenByLifts ? 'open' : 'closed';
         }
       });
     }
 
-    recomputeRunsSummary(feedTrails.length, feedOpenCount);
+    recomputeRunsSummary(state.allFeedTrails.length, feedOpenCount);
     return matchedCount > 0;
   }
 
   function recomputeRunsSummary(feedTrailCount = 0, feedOpenCount = 0) {
-    const runs = window.WPData.RUNS;
+    const runs = state.allFeedTrails.length ? state.allFeedTrails : window.WPData.RUNS;
     const openCount = runs.filter(r => r.liveStatus !== 'closed').length;
     const closedCount = runs.length - openCount;
     state.runsSummary = {
       openCount,
       closedCount,
       totalCount: runs.length,
-      feedTrailCount,
-      feedOpenCount
+      feedTrailCount: feedTrailCount || runs.length,
+      feedOpenCount: feedTrailCount ? feedOpenCount : openCount
     };
   }
 
@@ -282,6 +304,7 @@ window.WPLiveFeed = (() => {
     state.source = 'schedule';
     state.sourceLabel = sched.isOpen ? 'Live MT Hours' : 'Mountain Closed';
     liveTrailMap.clear();
+    state.allFeedTrails = [];
 
     window.WPData.LIFTS.forEach(lift => {
       if (!sched.isOpen) {
@@ -303,37 +326,12 @@ window.WPLiveFeed = (() => {
     });
 
     window.WPData.RUNS.forEach(run => {
-      if (!sched.isOpen) {
-        run.liveStatus = 'closed';
-      } else {
-        run.liveStatus = run.territory === 'the-cirque' ? 'closed' : 'open';
-      }
+      run.liveStatus = !sched.isOpen ? 'closed' : (run.territory === 'the-cirque' ? 'closed' : 'open');
     });
 
     recomputeRunsSummary(0, 0);
   }
 
-  function applyDemoMode() {
-    state.source = 'demo';
-    state.sourceLabel = 'Demo Preview';
-    liveTrailMap.clear();
-    window.WPData.LIFTS.forEach(lift => {
-      const snap = demoSnapshots.get(lift.id);
-      if (snap) {
-        lift.status = snap.status;
-        lift.waitMin = snap.waitMin;
-        lift.prevWaitMin = snap.prevWaitMin;
-        lift.holdReason = snap.holdReason;
-        lift.waitHistory = snap.waitHistory.slice();
-      }
-    });
-    window.WPData.RUNS.forEach(run => {
-      run.liveStatus = demoRunClosedIds.has(run.id) ? 'closed' : 'open';
-    });
-    recomputeRunsSummary(0, 0);
-  }
-
-  // Helper used by Real OSM Map & Illustrated Map to determine if any named run is currently closed
   function isTrailClosed(name, curatedRun = null) {
     if (curatedRun && curatedRun.liveStatus) {
       return curatedRun.liveStatus === 'closed';
@@ -342,30 +340,24 @@ window.WPLiveFeed = (() => {
     if (nk && liveTrailMap.has(nk)) {
       return liveTrailMap.get(nk).status === 'closed';
     }
-    // Check curated RUNS list by name
     const matched = window.WPData.RUNS.find(r => normName(r.name) === nk);
     if (matched && matched.liveStatus) {
       return matched.liveStatus === 'closed';
-    }
-    // In Demo Mode, only Cirque/extreme chutes show closed; in Live Mode, follow overall mountain open state
-    if (state.mode === 'demo') {
-      return nk.includes('cirque') || nk.includes('headwall') || nk.includes('chute');
     }
     const anyLiftOpen = window.WPData.LIFTS.some(l => l.status === 'open');
     return !anyLiftOpen;
   }
 
+  function getDirectoryRuns() {
+    return state.allFeedTrails.length ? state.allFeedTrails : window.WPData.RUNS;
+  }
+
   async function refreshLive() {
     evaluateMountainSchedule();
     await fetchLiveWeather();
-
-    if (state.mode === 'demo') {
-      applyDemoMode();
-    } else {
-      const gotFeed = await fetchMtnPowderFeed();
-      if (!gotFeed) {
-        applyLiveScheduleFallback();
-      }
+    const gotFeed = await fetchMtnPowderFeed();
+    if (!gotFeed) {
+      applyLiveScheduleFallback();
     }
 
     state.lastFetchedStr = new Intl.DateTimeFormat('en-US', {
@@ -379,43 +371,15 @@ window.WPLiveFeed = (() => {
     if (window.WPLifts) window.WPLifts.notifyExternalUpdate();
   }
 
-  async function setMode(newMode) {
-    state.mode = newMode === 'demo' ? 'demo' : 'live';
-    try { localStorage.setItem(MODE_KEY, state.mode); } catch (_) {}
-    await refreshLive();
-  }
-
   function init() {
-    // Save initial demo lift values before applying real live status
-    window.WPData.LIFTS.forEach(l => {
-      demoSnapshots.set(l.id, {
-        status: l.status,
-        waitMin: l.waitMin,
-        prevWaitMin: l.prevWaitMin,
-        holdReason: l.holdReason || '',
-        waitHistory: (l.waitHistory || []).slice()
-      });
-    });
-
-    try {
-      const saved = localStorage.getItem(MODE_KEY);
-      if (saved === 'demo' || saved === 'live') state.mode = saved;
-    } catch (_) {}
-
-    // Immediately evaluate Mountain Time synchronously so first paint is accurate (no fake open lifts at 5 AM!)
     evaluateMountainSchedule();
-    if (state.mode === 'live') {
-      applyLiveScheduleFallback();
-    } else {
-      applyDemoMode();
-    }
+    applyLiveScheduleFallback();
     emit();
 
-    // Fetch live Open-Meteo weather + attempt official MtnPowder resort feed
     refreshLive();
 
     if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(refreshLive, 5 * 60 * 1000); // Refresh every 5 min
+    pollTimer = setInterval(refreshLive, 5 * 60 * 1000);
   }
 
   return {
@@ -423,8 +387,8 @@ window.WPLiveFeed = (() => {
     init,
     onUpdate,
     refreshLive,
-    setMode,
     evaluateMountainSchedule,
-    isTrailClosed
+    isTrailClosed,
+    getDirectoryRuns
   };
 })();

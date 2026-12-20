@@ -1,9 +1,7 @@
-// Winter Park Resort Live Lift Line Wait Engine & Crowdsource Queue Reporter
+// Winter Park Resort Live Lift Line Wait Manager & Crowdsource Queue Reporter (Real Data Only)
 
 window.WPLifts = (() => {
   let listeners = [];
-  let timer = null;
-  let liveTickEnabled = true;
   let lastRefreshTime = new Date();
   const userReports = new Map(); // liftId -> { waitMin, timestamp }
 
@@ -44,7 +42,6 @@ window.WPLifts = (() => {
     const shortest = sorted[0] || null;
     const busiest = sorted[sorted.length - 1] || null;
 
-    // Build smart "Beat the Crowds" tips for open lifts with 9+ min wait
     const tips = waitedLifts
       .filter(l => l.waitMin >= 9 && l.alternativeLiftId)
       .map(l => {
@@ -77,31 +74,8 @@ window.WPLifts = (() => {
     return {
       lifts: window.WPData.LIFTS,
       summary: getSummary(),
-      userReports,
-      liveTickEnabled
+      userReports
     };
-  }
-
-  // Only fluctuate simulated wait times when explicitly in Demo Mode
-  function simulateQueueTick() {
-    if (window.WPLiveFeed && window.WPLiveFeed.state.mode !== 'demo') return;
-    window.WPData.LIFTS.forEach(lift => {
-      if (lift.status !== 'open' || typeof lift.waitMin !== 'number') return;
-      const rep = userReports.get(lift.id);
-      if (rep && (Date.now() - rep.timestamp) < 60000) return;
-
-      lift.prevWaitMin = lift.waitMin;
-      const maxCap = lift.id === 'panoramic' || lift.id === 'gondola' ? 20
-        : lift.id === 'super-gauge' || lift.id === 'olympia' ? 15
-        : 10;
-      const minCap = lift.id === 'gondola' || lift.id === 'panoramic' ? 4 : 1;
-      const delta = Math.floor(Math.random() * 5) - 2;
-      lift.waitMin = Math.max(minCap, Math.min(maxCap, lift.waitMin + delta));
-      lift.waitHistory.push(lift.waitMin);
-      if (lift.waitHistory.length > 10) lift.waitHistory.shift();
-    });
-    lastRefreshTime = new Date();
-    emit();
   }
 
   function notifyExternalUpdate() {
@@ -109,13 +83,13 @@ window.WPLifts = (() => {
     emit();
   }
 
-  // Crowdsource Skier Wait Report
+  // Real skier crowdsource wait report
   function reportWait(liftId, reportedMin) {
     const lift = window.WPData.LIFTS.find(l => l.id === liftId);
-    if (!lift) return null;
+    if (!lift || lift.status !== 'open') return null;
     lift.prevWaitMin = lift.waitMin;
-    if (lift.status === 'hold') lift.status = 'open';
-    lift.waitMin = Math.max(0, Math.min(35, Math.round(reportedMin)));
+    lift.waitMin = Math.max(0, Math.min(45, Math.round(reportedMin)));
+    if (!Array.isArray(lift.waitHistory)) lift.waitHistory = [];
     lift.waitHistory.push(lift.waitMin);
     if (lift.waitHistory.length > 10) lift.waitHistory.shift();
 
@@ -128,34 +102,6 @@ window.WPLifts = (() => {
     return lift;
   }
 
-  // Toggle Wind Hold (useful for mountain ops / testing)
-  function toggleHold(liftId) {
-    const lift = window.WPData.LIFTS.find(l => l.id === liftId);
-    if (!lift) return;
-    if (lift.status === 'hold') {
-      lift.status = 'open';
-      lift.waitMin = lift.waitMin || 6;
-    } else {
-      lift.status = 'hold';
-      lift.holdReason = lift.holdReason || 'Temporary Wind Hold';
-    }
-    emit();
-  }
-
-  function startAutoRefresh(intervalMs = 15000) {
-    if (timer) clearInterval(timer);
-    liveTickEnabled = true;
-    timer = setInterval(() => {
-      if (liveTickEnabled) simulateQueueTick();
-    }, intervalMs);
-  }
-
-  function setLiveTick(enabled) {
-    liveTickEnabled = enabled;
-    emit();
-  }
-
-  // Generate inline SVG sparkline string for lift cards
   function renderSparklineSvg(history, tier) {
     if (!history || history.length < 2) return '';
     const w = 68, h = 22;
@@ -171,19 +117,14 @@ window.WPLifts = (() => {
     </svg>`;
   }
 
-  startAutoRefresh();
-
   return {
     onUpdate,
     getSnapshot,
     getWaitTier,
     getTrend,
     getSummary,
-    simulateQueueTick,
     notifyExternalUpdate,
     reportWait,
-    toggleHold,
-    setLiveTick,
     renderSparklineSvg
   };
 })();

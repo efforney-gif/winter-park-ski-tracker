@@ -696,7 +696,7 @@ window.WPMap = (() => {
     layers.buddies.style.display = showGroup ? '' : 'none';
     if (!showGroup) return;
 
-    const activeMembers = groupState.members.filter(m => m.trackingEnabled);
+    const activeMembers = groupState.members.filter(m => m.trackingEnabled && typeof m.x === 'number' && typeof m.y === 'number');
 
     // Per-member breadcrumb trails
     if (groupState.showTrails) {

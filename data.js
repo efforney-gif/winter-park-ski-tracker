@@ -1060,78 +1060,14 @@ window.WPData = (() => {
     }
   ];
 
-  // Preset Ski Routes for instant Simulation Testing
-  const SIM_ROUTES = [
-    {
-      id: 'frontside-cruise',
-      name: 'Frontside Cruiser',
-      desc: 'The Gondola → Cranmer → Village Way',
-      badge: 'Blue / Green',
-      steps: [
-        { kind: 'lift', id: 'gondola' },
-        { kind: 'run', id: 'cranmer' },
-        { kind: 'lift', id: 'gondola' },
-        { kind: 'run', id: 'village-way' }
-      ]
-    },
-    {
-      id: 'mary-jane-bumps',
-      name: 'Mary Jane Bumps',
-      desc: 'Super Gauge → Drunken Frenchman → Challenger → Trestle',
-      badge: 'Black',
-      steps: [
-        { kind: 'lift', id: 'super-gauge' },
-        { kind: 'run', id: 'drunken-frenchman' },
-        { kind: 'lift', id: 'challenger' },
-        { kind: 'run', id: 'trestle' }
-      ]
-    },
-    {
-      id: 'parsenn-summit',
-      name: 'Parsenn Bowl Summit',
-      desc: "Panoramic Express (12,060') → Parry's Peek → Paintbrush",
-      badge: 'Alpine Bowl',
-      steps: [
-        { kind: 'lift', id: 'panoramic' },
-        { kind: 'run', id: 'parrys-peek' },
-        { kind: 'lift', id: 'panoramic' },
-        { kind: 'run', id: 'paintbrush' }
-      ]
-    },
-    {
-      id: 'vasquez-escape',
-      name: 'Beat the Crowds (Vasquez)',
-      desc: 'Wild Spur Express → Stagecoach → Sundance → Wapiti',
-      badge: 'Short Lines',
-      steps: [
-        { kind: 'lift', id: 'wild-spur' },
-        { kind: 'run', id: 'stagecoach' },
-        { kind: 'lift', id: 'wild-spur' },
-        { kind: 'run', id: 'sundance' },
-        { kind: 'lift', id: 'wild-spur' },
-        { kind: 'run', id: 'wapiti' }
-      ]
-    },
-    {
-      id: 'eagle-wind-trees',
-      name: 'Eagle Wind Powder Glades',
-      desc: 'Eagle Wind → Calypso Glade → Black Coal',
-      badge: 'Trees / Powder',
-      steps: [
-        { kind: 'lift', id: 'eagle-wind' },
-        { kind: 'run', id: 'calypso-glade' },
-        { kind: 'lift', id: 'eagle-wind' },
-        { kind: 'run', id: 'black-coal' }
-      ]
-    }
-  ];
-
-  // Simulated Ski Crew Members on the Mountain
-  const SKI_BUDDIES = [
-    { id: 'maya', name: 'Maya R.', initials: 'MR', color: '#ec4899', status: "Skiing Parry's Peek", elev: 11480, x: 836, y: 268, gps: [39.8568, -105.7745], lastSeen: '1m ago' },
-    { id: 'devon', name: 'Devon K.', initials: 'DK', color: '#8b5cf6', status: 'At Lunch Rock', elev: 11200, x: 576, y: 382, gps: [39.8648, -105.7675], lastSeen: 'Just now' },
-    { id: 'carlos', name: 'Carlos T.', initials: 'CT', color: '#06b6d4', status: 'Wild Spur Express', elev: 9980, x: 1344, y: 605, gps: [39.8775, -105.7902], lastSeen: '2m ago' }
-  ];
+  // Clean initial lift state (overwritten immediately by live Winter Park Resort feed & MT schedule)
+  LIFTS.forEach(l => {
+    l.status = 'closed';
+    l.waitMin = null;
+    l.prevWaitMin = null;
+    l.waitHistory = [];
+    l.holdReason = '';
+  });
 
   function haversineMiles(lat1, lon1, lat2, lon2) {
     const R = 3958.8;
@@ -1196,8 +1132,6 @@ window.WPData = (() => {
     LIFT_GPS,
     LIFTS,
     RUNS,
-    SIM_ROUTES,
-    SKI_BUDDIES,
     gpsToMap,
     mapToGps,
     distanceToMountainMiles,

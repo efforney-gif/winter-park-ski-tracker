@@ -79,42 +79,27 @@
           <button class="tab-btn" data-tab="runs" role="tab">🎿 Runs</button>
         </nav>
 
-        <!-- TAB 1: LIVE GPS / SKI TRACKER -->
+        <!-- TAB 1: LIVE GPS SKI TRACKER -->
         <section id="pane-track" class="tab-pane active">
           <div class="panel-card">
             <div class="card-header">
-              <span class="card-title">Tracking Mode</span>
+              <span class="card-title">📡 Live GPS Tracking</span>
               <span style="font-size:11px;color:#38bdf8;font-weight:700;" id="stat-runs-summary">0 runs · 0 lifts</span>
             </div>
 
-            <div class="segmented">
-              <button id="mode-sim-btn" class="seg-btn active">🏔 Mountain Sim</button>
-              <button id="mode-gps-btn" class="seg-btn">📡 Live GPS</button>
-            </div>
-
-            <div id="sim-controls-wrap">
-              <select id="sim-route-select" class="route-select" aria-label="Select ski simulator route"></select>
+            <div style="font-size:11.5px;color:#94a3b8;margin-bottom:9px;line-height:1.4;">
+              Tracks your real GPS on Winter Park Resort and up to <strong>2 miles</strong> from the mountain.
             </div>
 
             <div class="tracker-btn-row">
-              <button id="btn-track-main" class="btn-primary">▶ Start Ski Tracking</button>
+              <button id="btn-track-main" class="btn-primary">▶ Start Live GPS</button>
               <button id="btn-track-stop" class="btn-secondary" title="Turn off tracking and restore GPS settings" style="display:none;">⏹ Off</button>
               <button id="btn-track-reset" class="btn-secondary" title="Reset session">↺</button>
               <button id="btn-export-gpx" class="btn-secondary" title="Export GPX track">GPX</button>
             </div>
 
-            <div class="speed-row">
-              <span>Simulator Pace</span>
-              <div class="speed-pills">
-                <button class="mini-pill" data-speed="1">1x</button>
-                <button class="mini-pill active" data-speed="4">4x</button>
-                <button class="mini-pill" data-speed="8">8x</button>
-              </div>
-            </div>
-
             <div id="gps-banner" class="gps-banner">
               <div id="gps-banner-msg"></div>
-              <button id="btn-switch-sim">Launch Mountain Simulator</button>
             </div>
           </div>
 
@@ -215,10 +200,7 @@
                 <div style="font-size:12px;font-weight:800;color:#f8fafc;" id="live-feed-title">Live Mountain Status</div>
                 <div style="font-size:10.5px;color:#94a3b8;" id="live-feed-sub">America/Denver Mountain Time</div>
               </div>
-              <div class="speed-pills" role="group" aria-label="Live or Demo data mode">
-                <button id="btn-data-live" class="mini-pill active">🟢 Live</button>
-                <button id="btn-data-demo" class="mini-pill">🧪 Demo</button>
-              </div>
+              <button id="btn-refresh-live-top" class="mini-pill active">↻ Sync Live</button>
             </div>
             <div id="mountain-hours-banner" class="hours-banner"></div>
           </div>
@@ -377,7 +359,7 @@
                   <input id="new-member-phone" class="text-input" type="text" placeholder="e.g., 402-555-1234" maxlength="24" />
                 </label>
               </div>
-              <div style="margin-top:8px;">
+              <div style="margin-top:8px;margin-bottom:10px;">
                 <span class="field-lbl" style="display:block;margin-bottom:5px;">Marker Color</span>
                 <div id="member-color-swatches" class="color-swatches">
                   <button type="button" class="color-swatch active" data-color="#ec4899" style="background:#ec4899" title="Pink"></button>
@@ -388,11 +370,8 @@
                   <button type="button" class="color-swatch" data-color="#eab308" style="background:#eab308" title="Gold"></button>
                 </div>
               </div>
-              <label class="field-lbl" style="margin-top:8px;display:block;">Mountain Zone (for Simulator)
-                <select id="new-member-route" class="route-select" style="margin-bottom:8px;margin-top:3px;" aria-label="Starting territory"></select>
-              </label>
               <div class="tracker-btn-row">
-                <button type="submit" id="btn-submit-member" class="btn-primary" style="padding:8px 12px;font-size:12px;">Save User &amp; Track</button>
+                <button type="submit" id="btn-submit-member" class="btn-primary" style="padding:8px 12px;font-size:12px;">Save User</button>
                 <button type="button" id="btn-cancel-add-member" class="btn-secondary" style="padding:8px 10px;">Cancel</button>
               </div>
             </form>
@@ -570,7 +549,7 @@
 
         <label class="perm-check">
           <input id="gp-start-gps-check" type="checkbox" />
-          <span>Turn <strong>Live GPS tracking ON</strong> right away (removes demo skiers)</span>
+          <span>Turn <strong>Live GPS tracking ON</strong> right away</span>
         </label>
 
         <button class="btn-primary" type="submit" style="padding:11px 14px;">Save Group &amp; User Info</button>
