@@ -10,6 +10,7 @@ window.WPTracker = (() => {
     simSpeed: 4,         // 1x, 4x, 8x
     activeRouteId: 'frontside-cruise',
     gpsStatus: 'ready',  // 'ready' | 'watching' | 'outside-resort' | 'denied' | 'unsupported'
+    hasRealGpsFix: false,
 
     // Live telemetry
     x: 955,
@@ -398,9 +399,23 @@ window.WPTracker = (() => {
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    const wasSim = state.mode === 'sim';
     state.mode = 'gps';
     state.isRunning = true;
     state.isPaused = false;
+    state.hasRealGpsFix = false;
+
+    // Clear any leftover Mountain Sim tracks, marker position & simulated speed when entering Live GPS mode
+    if (wasSim) {
+      state.trackSegments = [];
+      state.gpsTrackSegments = [];
+      state.gpxPoints = [];
+      state.elevHistory = [];
+      state.speedMph = 0;
+      state.activity = 'idle';
+      state.currentEntity = null;
+      lastGpsPoint = null;
+    }
 
     if (!('geolocation' in navigator)) {
       state.gpsStatus = 'unsupported';
@@ -420,6 +435,7 @@ window.WPTracker = (() => {
 
         if (!projected.inBounds) {
           state.gpsStatus = 'outside-resort';
+          state.hasRealGpsFix = false;
           state.lat = latitude;
           state.lng = longitude;
           emit();
@@ -427,6 +443,7 @@ window.WPTracker = (() => {
         }
 
         state.gpsStatus = 'watching';
+        state.hasRealGpsFix = true;
         state.lat = latitude;
         state.lng = longitude;
         state.x = projected.x;
@@ -538,6 +555,7 @@ window.WPTracker = (() => {
     }
     state.isRunning = false;
     state.isPaused = false;
+    state.hasRealGpsFix = false;
     state.speedMph = 0;
     state.activity = 'idle';
     state.currentEntity = null;
@@ -554,6 +572,7 @@ window.WPTracker = (() => {
     }
     state.isRunning = false;
     state.isPaused = false;
+    state.hasRealGpsFix = false;
     state.speedMph = 0;
     state.maxSpeedMph = 0;
     state.elevationFt = 9000;

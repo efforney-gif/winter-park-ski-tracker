@@ -22,6 +22,8 @@ window.WPGroup = (() => {
     return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   }
 
+  const DEMO_MEMBER_IDS = new Set(['maya', 'devon', 'carlos', 'hannah', 'tyler', 'priya']);
+
   function createDefaultGroups() {
     return [
       {
@@ -34,22 +36,22 @@ window.WPGroup = (() => {
         unreadCount: 0,
         members: [
           {
-            id: 'maya', name: 'Maya R.', initials: 'MR', color: '#ec4899',
+            id: 'maya', name: 'Maya R.', initials: 'MR', color: '#ec4899', isDemo: true,
             trackingEnabled: true, routeId: 'parsenn-summit', stepIdx: 1, progress: 0.32,
             verticalFt: 8420, runsCount: 5
           },
           {
-            id: 'devon', name: 'Devon K.', initials: 'DK', color: '#8b5cf6',
+            id: 'devon', name: 'Devon K.', initials: 'DK', color: '#8b5cf6', isDemo: true,
             trackingEnabled: true, routeId: 'mary-jane-bumps', stepIdx: 1, progress: 0.58,
             verticalFt: 11250, runsCount: 7
           },
           {
-            id: 'carlos', name: 'Carlos T.', initials: 'CT', color: '#06b6d4',
+            id: 'carlos', name: 'Carlos T.', initials: 'CT', color: '#06b6d4', isDemo: true,
             trackingEnabled: true, routeId: 'vasquez-escape', stepIdx: 0, progress: 0.45,
             verticalFt: 6890, runsCount: 5
           },
           {
-            id: 'hannah', name: 'Hannah L.', initials: 'HL', color: '#10b981',
+            id: 'hannah', name: 'Hannah L.', initials: 'HL', color: '#10b981', isDemo: true,
             trackingEnabled: false, routeId: 'frontside-cruise', stepIdx: 1, progress: 0.22,
             verticalFt: 4310, runsCount: 3
           }
@@ -82,12 +84,12 @@ window.WPGroup = (() => {
         unreadCount: 1,
         members: [
           {
-            id: 'tyler', name: 'Tyler B.', initials: 'TB', color: '#f97316',
+            id: 'tyler', name: 'Tyler B.', initials: 'TB', color: '#f97316', isDemo: true,
             trackingEnabled: true, routeId: 'mary-jane-bumps', stepIdx: 0, progress: 0.4,
             verticalFt: 13400, runsCount: 9
           },
           {
-            id: 'priya', name: 'Priya N.', initials: 'PN', color: '#3b82f6',
+            id: 'priya', name: 'Priya N.', initials: 'PN', color: '#3b82f6', isDemo: true,
             trackingEnabled: true, routeId: 'eagle-wind-trees', stepIdx: 1, progress: 0.5,
             verticalFt: 9850, runsCount: 7
           }
@@ -105,7 +107,8 @@ window.WPGroup = (() => {
 
   const root = {
     groups: [],
-    activeGroupId: null
+    activeGroupId: null,
+    hideDemoUsers: false
   };
 
   // Backwards-compatible live facade reflecting the currently active group
@@ -113,11 +116,14 @@ window.WPGroup = (() => {
     groups: [],
     activeGroupId: null,
     activeGroupName: '',
+    hideDemoUsers: false,
     masterEnabled: true,
     showTrails: true,
     groupCode: 'WP-7429',
     meetupId: null,
     members: [],
+    allMembersCount: 0,
+    hiddenDemoCount: 0,
     messages: [],
     unreadCount: 0,
     totalUnreadOtherGroups: 0
@@ -136,16 +142,28 @@ window.WPGroup = (() => {
     return root.groups.find(g => g.id === root.activeGroupId) || root.groups[0] || null;
   }
 
+  function isDemoMember(m) {
+    return Boolean(m && (m.isDemo || DEMO_MEMBER_IDS.has(m.id)));
+  }
+
   function syncFacade() {
     const g = getActiveGroup();
+    const rawMembers = g ? g.members : [];
+    const visibleMembers = root.hideDemoUsers
+      ? rawMembers.filter(m => !isDemoMember(m))
+      : rawMembers;
+
     state.groups = root.groups;
     state.activeGroupId = g ? g.id : null;
     state.activeGroupName = g ? g.name : '';
+    state.hideDemoUsers = root.hideDemoUsers;
     state.masterEnabled = g ? g.masterEnabled : false;
     state.showTrails = g ? g.showTrails : true;
     state.groupCode = g ? g.code : '';
     state.meetupId = g ? g.meetupId : null;
-    state.members = g ? g.members : [];
+    state.members = visibleMembers;
+    state.allMembersCount = rawMembers.length;
+    state.hiddenDemoCount = rawMembers.length - visibleMembers.length;
     state.messages = g ? g.messages : [];
     state.unreadCount = g ? (g.unreadCount || 0) : 0;
     state.totalUnreadOtherGroups = root.groups.reduce((acc, grp) => {
@@ -266,6 +284,7 @@ window.WPGroup = (() => {
     let anyMoved = false;
     g.members.forEach(member => {
       if (!member.trackingEnabled) return;
+      if (root.hideDemoUsers && isDemoMember(member)) return;
       anyMoved = true;
       const { route, step } = getMemberStep(member);
       const stepDurationSec = step.kind === 'lift' ? 48 : 34;
@@ -302,6 +321,7 @@ window.WPGroup = (() => {
             name: m.name,
             initials: m.initials,
             color: m.color,
+            isDemo: isDemoMember(m),
             trackingEnabled: m.trackingEnabled,
             routeId: m.routeId,
             stepIdx: m.stepIdx,
@@ -330,6 +350,7 @@ window.WPGroup = (() => {
         messages: Array.isArray(g.messages) ? g.messages : [],
         members: (g.members || []).map(m => ({
           ...m,
+          isDemo: isDemoMember(m),
           trailSvg: [],
           trailGps: [],
           lastUpdated: m.trackingEnabled ? 'Live' : 'Tracking Off'
@@ -627,9 +648,10 @@ window.WPGroup = (() => {
   }
 
   function scheduleCrewReply(groupId, userText, chatVisible) {
+    if (root.hideDemoUsers) return;
     const grp = root.groups.find(g => g.id === groupId);
     if (!grp) return;
-    const active = grp.members.filter(m => m.trackingEnabled);
+    const active = grp.members.filter(m => m.trackingEnabled && (!root.hideDemoUsers || !isDemoMember(m)));
     if (!active.length) return;
 
     const responder = active[Math.floor(Math.random() * active.length)];
@@ -679,10 +701,17 @@ window.WPGroup = (() => {
     emit();
   }
 
+  function setHideDemoUsers(hide) {
+    const next = Boolean(hide);
+    if (root.hideDemoUsers === next) return;
+    root.hideDemoUsers = next;
+    emit();
+  }
+
   function getActiveMembers() {
     const g = getActiveGroup();
     if (!g || !g.masterEnabled) return [];
-    return g.members.filter(m => m.trackingEnabled);
+    return g.members.filter(m => m.trackingEnabled && (!root.hideDemoUsers || !isDemoMember(m)));
   }
 
   function getDistanceFromPoint(member, lat, lng) {
@@ -716,6 +745,7 @@ window.WPGroup = (() => {
     setMeetup,
     sendMessage,
     markActiveChatRead,
+    setHideDemoUsers,
     getActiveMembers,
     getDistanceFromPoint,
     getMeetupLandmark

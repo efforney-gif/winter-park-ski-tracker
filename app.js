@@ -392,6 +392,7 @@
       $('mode-gps-btn').classList.remove('active');
       $('sim-controls-wrap').style.display = '';
       $('gps-banner').classList.remove('show');
+      if (window.WPGroup) window.WPGroup.setHideDemoUsers(false);
       if (window.WPTracker.state.isRunning) {
         window.WPTracker.startSimulation($('sim-route-select').value);
       }
@@ -401,11 +402,13 @@
       $('mode-gps-btn').classList.add('active');
       $('mode-sim-btn').classList.remove('active');
       $('sim-controls-wrap').style.display = 'none';
+      if (window.WPGroup) window.WPGroup.setHideDemoUsers(true);
+      closeInspector();
       if (window.WPPermissions) {
         await window.WPPermissions.activateForTracking({ currentFollowUser: followUser });
       }
       window.WPTracker.startRealGps();
-      showToast('Live GPS active — requesting Winter Park location');
+      showToast('Live GPS active — demo users removed from map');
     });
 
     $('btn-switch-sim').addEventListener('click', () => {
@@ -541,13 +544,15 @@
     $('stat-runs-summary').textContent = `${st.runsCount} runs · ${st.liftsCount} lifts`;
 
     // Sync BOTH Map Views (Illustrated SVG + Real Winter Park Leaflet Map)
+    // In Live GPS mode, only show the user beacon once a real in-bounds Winter Park GPS fix is received
+    const showUserMarker = st.isRunning && (st.mode === 'sim' || st.hasRealGpsFix);
     window.WPMap.updateUserPosition({
       x: st.x,
       y: st.y,
       headingDeg: st.headingDeg,
       speedMph: st.speedMph,
       activity: st.activity,
-      visible: st.isRunning
+      visible: showUserMarker
     });
     window.WPMap.updateTrackSegments(st.trackSegments);
 
@@ -557,7 +562,7 @@
         lng: st.lng,
         speedMph: st.speedMph,
         activity: st.activity,
-        visible: st.isRunning
+        visible: showUserMarker
       });
       window.WPRealMap.updateTrackGpsSegments(st.gpsTrackSegments);
     }
@@ -966,9 +971,12 @@
     const switcher = $('group-switcher-select');
     if (switcher) {
       const desiredHtml = gState.groups.map(grp => {
-        const liveCnt = grp.masterEnabled ? grp.members.filter(m => m.trackingEnabled).length : 0;
+        const visMembers = gState.hideDemoUsers
+          ? grp.members.filter(m => !m.isDemo)
+          : grp.members;
+        const liveCnt = grp.masterEnabled ? visMembers.filter(m => m.trackingEnabled).length : 0;
         const unreadTag = grp.unreadCount ? ` · 💬${grp.unreadCount}` : '';
-        return `<option value="${grp.id}" ${grp.id === gState.activeGroupId ? 'selected' : ''}>${escapeHtml(grp.name)} (${liveCnt}/${grp.members.length}${unreadTag})</option>`;
+        return `<option value="${grp.id}" ${grp.id === gState.activeGroupId ? 'selected' : ''}>${escapeHtml(grp.name)} (${liveCnt}/${visMembers.length}${unreadTag})</option>`;
       }).join('');
       if (switcher.innerHTML !== desiredHtml) switcher.innerHTML = desiredHtml;
       switcher.value = gState.activeGroupId;
@@ -1002,6 +1010,8 @@
 
     $('group-master-sub').textContent = !gState.masterEnabled
       ? 'Group tracking paused — map pins hidden'
+      : gState.hideDemoUsers && total === 0
+      ? 'Live GPS mode — demo skiers removed'
       : `${activeCount} of ${total} skiers sharing live location`;
 
     // Render Group Chat Thread (only when messages or active group changed so scroll stays steady)
@@ -1013,7 +1023,9 @@
 
     const listEl = $('group-member-list');
     if (!total) {
-      listEl.innerHTML = `<div class="empty-state">No skiers in your group yet. Click "＋ Add Person" to invite someone.</div>`;
+      listEl.innerHTML = gState.hideDemoUsers
+        ? `<div class="empty-state">Demo skiers are removed in <strong>Live GPS</strong> mode. Tap <strong>＋ Add Person</strong> or <strong>📤 Share</strong> to invite real skiers to this group.</div>`
+        : `<div class="empty-state">No skiers in your group yet. Click "＋ Add Person" to invite someone.</div>`;
       return;
     }
 
