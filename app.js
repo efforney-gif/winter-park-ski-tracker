@@ -815,8 +815,19 @@
     const createForm = $('create-group-form');
     $('btn-toggle-new-group').addEventListener('click', () => {
       createForm.classList.toggle('open');
-      if (createForm.classList.contains('open')) $('new-group-name').focus();
+      if (createForm.classList.contains('open')) {
+        const codeInput = $('new-group-code');
+        if (codeInput && !codeInput.value) codeInput.value = window.WPGroup.generateRandomSkiCode();
+        $('new-group-name').focus();
+      }
     });
+
+    const randNewGrpBtn = $('btn-new-group-rand-code');
+    if (randNewGrpBtn) {
+      randNewGrpBtn.addEventListener('click', () => {
+        $('new-group-code').value = window.WPGroup.generateRandomSkiCode();
+      });
+    }
 
     $('btn-cancel-new-group').addEventListener('click', () => {
       createForm.classList.remove('open');
@@ -826,9 +837,10 @@
     createForm.addEventListener('submit', (ev) => {
       ev.preventDefault();
       const name = $('new-group-name').value.trim();
+      const code = $('new-group-code') ? $('new-group-code').value.trim() : '';
       const firstFriend = $('new-group-first-member').value.trim();
       if (!name) return;
-      const created = window.WPGroup.createGroup({ name, seedMemberName: firstFriend });
+      const created = window.WPGroup.createGroup({ name, code, seedMemberName: firstFriend });
       createForm.classList.remove('open');
       createForm.reset();
       if (created) {
@@ -836,6 +848,101 @@
         showToast(`Created group "${created.name}" (${created.code})`);
       }
     });
+
+    // SafeHunt-style Group & User Profile Modal
+    const gpModal = $('group-profile-modal');
+    const gpForm = $('group-profile-form');
+    const gpClose = $('btn-close-gp-modal');
+    const gpEditBtn = $('gp-action-edit');
+    const gpCreateBtn = $('gp-action-create');
+    let gpModalMode = 'edit'; // 'edit' | 'create'
+    let gpSelectedColor = '#0284c7';
+
+    const syncGpSwatches = (hex) => {
+      gpSelectedColor = hex || '#0284c7';
+      document.querySelectorAll('#gp-color-swatches .color-swatch').forEach(sw => {
+        sw.classList.toggle('active', sw.getAttribute('data-color') === gpSelectedColor);
+      });
+    };
+
+    document.querySelectorAll('#gp-color-swatches .color-swatch').forEach(sw => {
+      sw.addEventListener('click', () => syncGpSwatches(sw.getAttribute('data-color')));
+    });
+
+    const setGpMode = (mode) => {
+      gpModalMode = mode;
+      if (gpEditBtn) gpEditBtn.classList.toggle('active', mode === 'edit');
+      if (gpCreateBtn) gpCreateBtn.classList.toggle('active', mode === 'create');
+      if (mode === 'create') {
+        $('gp-group-name').value = '';
+        $('gp-group-code').value = window.WPGroup.generateRandomSkiCode();
+      } else {
+        $('gp-group-name').value = window.WPGroup.state.activeGroupName || '';
+        $('gp-group-code').value = window.WPGroup.state.groupCode || '';
+      }
+    };
+
+    if (gpEditBtn) gpEditBtn.addEventListener('click', () => setGpMode('edit'));
+    if (gpCreateBtn) gpCreateBtn.addEventListener('click', () => setGpMode('create'));
+
+    const openGroupProfileModal = (initialMode = 'edit') => {
+      const gState = window.WPGroup.state;
+      $('gp-user-name').value = gState.profile?.name || '';
+      syncGpSwatches(gState.profile?.color || '#0284c7');
+      setGpMode(initialMode);
+      $('gp-start-gps-check').checked = false;
+      gpModal.classList.add('open');
+      $('gp-user-name').focus();
+    };
+
+    ['btn-group-profile-pill', 'btn-open-group-modal', 'btn-edit-my-profile'].forEach(id => {
+      const btn = $(id);
+      if (btn) btn.addEventListener('click', () => openGroupProfileModal('edit'));
+    });
+
+    const gpRandBtn = $('gp-random-code-btn');
+    if (gpRandBtn) {
+      gpRandBtn.addEventListener('click', () => {
+        $('gp-group-code').value = window.WPGroup.generateRandomSkiCode();
+      });
+    }
+
+    if (gpClose) gpClose.addEventListener('click', () => gpModal.classList.remove('open'));
+    if (gpModal) {
+      gpModal.addEventListener('click', (ev) => {
+        if (ev.target === gpModal) gpModal.classList.remove('open');
+      });
+    }
+
+    if (gpForm) {
+      gpForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const userName = $('gp-user-name').value.trim();
+        const groupName = $('gp-group-name').value.trim();
+        const groupCode = $('gp-group-code').value.trim();
+        const startGps = $('gp-start-gps-check').checked;
+        if (!userName || !groupName) return;
+
+        const res = window.WPGroup.joinOrConfigureGroup({
+          userName,
+          userColor: gpSelectedColor,
+          groupName,
+          groupCode,
+          mode: gpModalMode
+        });
+
+        gpModal.classList.remove('open');
+        lastChatRenderKey = '';
+
+        if (startGps) {
+          $('mode-gps-btn').click();
+        }
+        if (res && res.group) {
+          const verb = res.action === 'created' ? 'Created' : res.action === 'joined' ? 'Joined' : 'Updated';
+          showToast(`${verb} "${res.group.name}" (${res.group.code}) as ${userName}`);
+        }
+      });
+    }
 
     $('btn-delete-group').addEventListener('click', () => {
       const gState = window.WPGroup.state;
@@ -941,32 +1048,122 @@
     });
 
     const addForm = $('add-member-form');
+    let selectedMemberColor = '#ec4899';
+
+    const syncMemberSwatches = (hex) => {
+      selectedMemberColor = hex || '#ec4899';
+      document.querySelectorAll('#member-color-swatches .color-swatch').forEach(sw => {
+        sw.classList.toggle('active', sw.getAttribute('data-color') === selectedMemberColor);
+      });
+    };
+
+    document.querySelectorAll('#member-color-swatches .color-swatch').forEach(sw => {
+      sw.addEventListener('click', () => syncMemberSwatches(sw.getAttribute('data-color')));
+    });
+
+    const resetMemberForm = () => {
+      addForm.reset();
+      $('edit-member-id').value = '';
+      $('member-form-title').textContent = 'Add Individual User to Group';
+      $('btn-submit-member').textContent = 'Save User & Track';
+      syncMemberSwatches('#ec4899');
+    };
+
     $('btn-toggle-add-member').addEventListener('click', () => {
-      addForm.classList.toggle('open');
-      if (addForm.classList.contains('open')) $('new-member-name').focus();
+      const opening = !addForm.classList.contains('open');
+      if (opening) {
+        resetMemberForm();
+        addForm.classList.add('open');
+        $('new-member-name').focus();
+      } else {
+        addForm.classList.remove('open');
+      }
     });
 
     $('btn-cancel-add-member').addEventListener('click', () => {
       addForm.classList.remove('open');
-      addForm.reset();
+      resetMemberForm();
     });
 
     addForm.addEventListener('submit', (ev) => {
       ev.preventDefault();
+      const editId = $('edit-member-id').value.trim();
       const name = $('new-member-name').value.trim();
+      const skill = $('new-member-skill') ? $('new-member-skill').value : 'blue';
+      const phone = $('new-member-phone') ? $('new-member-phone').value.trim() : '';
       const routeId = $('new-member-route').value;
       if (!name) return;
-      const added = window.WPGroup.addMember({ name, routeId });
-      addForm.classList.remove('open');
-      addForm.reset();
-      if (added) {
-        focusMember(added);
-        showToast(`Added ${added.name} to your ski group (tracking ON)`);
+
+      if (editId) {
+        const updated = window.WPGroup.updateMember(editId, {
+          name,
+          color: selectedMemberColor,
+          skill,
+          phone,
+          routeId
+        });
+        addForm.classList.remove('open');
+        resetMemberForm();
+        if (updated) showToast(`Updated user "${updated.name}"`);
+      } else {
+        const added = window.WPGroup.addMember({
+          name,
+          color: selectedMemberColor,
+          skill,
+          phone,
+          routeId
+        });
+        addForm.classList.remove('open');
+        resetMemberForm();
+        if (added) {
+          focusMember(added);
+          showToast(`Added ${added.name} to ${window.WPGroup.state.activeGroupName} (tracking ON)`);
+        }
       }
     });
+
+    // Helper exposed internally for editing existing members
+    window._wpOpenEditMember = (member) => {
+      if (!member) return;
+      $('edit-member-id').value = member.id;
+      $('member-form-title').textContent = `Edit User: ${member.name}`;
+      $('btn-submit-member').textContent = 'Update User';
+      $('new-member-name').value = member.name || '';
+      if ($('new-member-skill')) $('new-member-skill').value = member.skill || 'blue';
+      if ($('new-member-phone')) $('new-member-phone').value = member.phone || '';
+      if ($('new-member-route') && member.routeId) $('new-member-route').value = member.routeId;
+      syncMemberSwatches(member.color || '#ec4899');
+      addForm.classList.add('open');
+      addForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      $('new-member-name').focus();
+    };
   }
 
   function renderGroupUI(gState) {
+    // Sync Top Header Group/Profile Pill (SafeHunt Style) & Your Profile Card
+    const prof = gState.profile || { name: '', initials: 'ME', color: '#0284c7' };
+    const headerDot = $('header-profile-dot');
+    const headerPillText = $('header-group-pill-text');
+    if (headerDot) headerDot.style.background = prof.color || '#0284c7';
+    if (headerPillText) {
+      const displayName = prof.name ? prof.name : 'Set Name';
+      headerPillText.textContent = `${gState.activeGroupName || gState.groupCode} · ${displayName}`;
+    }
+
+    const myAv = $('my-profile-avatar');
+    const myName = $('my-profile-name');
+    const myMeta = $('my-profile-meta');
+    if (myAv) {
+      myAv.style.background = prof.color || '#0284c7';
+      myAv.textContent = prof.initials || 'ME';
+    }
+    if (myName) {
+      myName.textContent = prof.name ? `${prof.name} (You)` : 'Your Profile (Tap Edit to enter your name)';
+    }
+    if (myMeta) {
+      myMeta.textContent = `Group: ${gState.activeGroupName} (${gState.groupCode})`;
+    }
+
     // Sync Multi-Group Dropdown
     const switcher = $('group-switcher-select');
     if (switcher) {
@@ -1064,10 +1261,11 @@
           <div class="member-bottom">
             <div>
               ${isLive
-                ? `${m.elev.toLocaleString()}' · ${Math.round(m.verticalFt).toLocaleString()}' vert${distMeet ? ` · 🚩 ${distMeet}` : distYou ? ` · ${distYou} away` : ''}`
-                : `${Math.round(m.verticalFt).toLocaleString()}' vert today · Location hidden`}
+                ? `${m.elev.toLocaleString()}' · ${Math.round(m.verticalFt).toLocaleString()}' vert${m.phone ? ` · 📞 ${escapeHtml(m.phone)}` : distMeet ? ` · 🚩 ${distMeet}` : distYou ? ` · ${distYou} away` : ''}`
+                : `${Math.round(m.verticalFt).toLocaleString()}' vert today${m.phone ? ` · 📞 ${escapeHtml(m.phone)}` : ' · Location hidden'}`}
             </div>
             <div class="member-actions">
+              <button class="icon-xs-btn" data-edit-member="${m.id}" title="Edit user info">✎</button>
               ${isLive ? `<button class="icon-xs-btn" data-locate-btn="${m.id}">📍 Locate</button>` : ''}
               <button class="icon-xs-btn danger" data-remove-member="${m.id}" title="Remove from group">✕</button>
             </div>
@@ -1093,6 +1291,15 @@
         const id = el.getAttribute('data-locate-member') || el.getAttribute('data-locate-btn');
         const m = window.WPGroup.state.members.find(x => x.id === id);
         if (m) focusMember(m);
+      });
+    });
+
+    listEl.querySelectorAll('[data-edit-member]').forEach(btn => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const id = btn.getAttribute('data-edit-member');
+        const m = window.WPGroup.state.members.find(x => x.id === id);
+        if (m && window._wpOpenEditMember) window._wpOpenEditMember(m);
       });
     });
 

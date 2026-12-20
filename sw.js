@@ -1,5 +1,5 @@
 // Winter Park Ski Tracker — Offline-Capable Service Worker (iOS & Android PWA)
-const APP_CACHE = 'wp-ski-app-v9';
+const APP_CACHE = 'wp-ski-app-v10';
 const TILE_CACHE = 'wp-ski-tiles-v1';
 
 const APP_SHELL = [

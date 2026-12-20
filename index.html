@@ -26,6 +26,10 @@
           <h1>Winter Park Ski Tracker</h1>
           <span><i id="live-status-dot" class="live-dot"></i> <span id="live-header-sub">Winter Park, CO · Checking live status...</span></span>
         </div>
+        <button id="btn-group-profile-pill" class="group-header-pill" type="button" title="Set your name, marker color, and ski group">
+          <span id="header-profile-dot" class="profile-color-dot" style="background:#0284c7;"></span>
+          <span id="header-group-pill-text">WP-7429 · Set Name</span>
+        </button>
       </div>
 
       <div class="conditions-strip" aria-label="Winter Park live mountain conditions">
@@ -256,11 +260,12 @@
 
         <!-- TAB 3: MULTI-GROUP SKI TRACKING & GROUP CHAT -->
         <section id="pane-group" class="tab-pane">
-          <!-- MULTI-GROUP SWITCHER & CREATE GROUP -->
+          <!-- MULTI-GROUP SWITCHER, EDIT GROUP & USER PROFILE -->
           <div class="panel-card">
             <div class="card-header" style="margin-bottom:7px;">
-              <span class="card-title">Ski Groups</span>
+              <span class="card-title">Ski Group &amp; Profile</span>
               <div style="display:flex;gap:5px;">
+                <button id="btn-open-group-modal" class="report-btn" title="Edit group name, code &amp; your user info">✎ Group / My Info</button>
                 <button id="btn-toggle-new-group" class="report-btn">＋ New Group</button>
                 <button id="btn-delete-group" class="icon-xs-btn danger" title="Delete current group">✕</button>
               </div>
@@ -271,9 +276,25 @@
               <button id="btn-copy-group-code" class="mini-pill active" title="Copy group invite code">WP-7429</button>
             </div>
 
+            <!-- YOUR PROFILE SUMMARY CARD (LIKE SAFEHUNT) -->
+            <div id="my-profile-card" class="my-profile-card">
+              <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+                <div id="my-profile-avatar" class="member-avatar" style="background:#0284c7;">ME</div>
+                <div style="min-width:0;">
+                  <div id="my-profile-name" style="font-size:12.5px;font-weight:800;color:#f8fafc;">Your Profile (Tap Edit to set name)</div>
+                  <div id="my-profile-meta" style="font-size:11px;color:#94a3b8;">Marker Color · Shown on map &amp; chat</div>
+                </div>
+              </div>
+              <button id="btn-edit-my-profile" class="icon-xs-btn" type="button">✎ Edit</button>
+            </div>
+
             <form id="create-group-form" class="create-group-form">
               <div class="card-title" style="margin-bottom:6px;">Create New Ski Group</div>
               <input id="new-group-name" class="text-input" type="text" placeholder="Group name (e.g. Family Trip, Powder Crew)" maxlength="32" required />
+              <div style="display:flex;gap:6px;margin-top:6px;">
+                <input id="new-group-code" class="text-input" type="text" placeholder="Group code (e.g. POWDER-42)" maxlength="24" style="flex:1;" />
+                <button type="button" id="btn-new-group-rand-code" class="btn-secondary" style="padding:7px 10px;">Random</button>
+              </div>
               <input id="new-group-first-member" class="text-input" type="text" placeholder="Optional: add first friend (e.g. Sam P.)" maxlength="28" style="margin-top:6px;" />
               <div class="tracker-btn-row" style="margin-top:8px;">
                 <button type="submit" class="btn-primary" style="padding:8px 12px;font-size:12px;">Create Group</button>
@@ -336,13 +357,42 @@
               <button id="btn-toggle-add-member" class="report-btn">＋ Add Person</button>
             </div>
 
-            <!-- ADD PERSON INLINE FORM -->
+            <!-- ADD / EDIT INDIVIDUAL USER FORM -->
             <form id="add-member-form" class="panel-card add-member-form">
-              <div class="card-title" style="margin-bottom:8px;">Add Skier to Group</div>
-              <input id="new-member-name" class="text-input" type="text" placeholder="Skier name (e.g. Alex M.)" maxlength="28" required />
-              <select id="new-member-route" class="route-select" style="margin-top:7px;margin-bottom:8px;" aria-label="Starting territory"></select>
+              <div class="card-title" id="member-form-title" style="margin-bottom:8px;">Add Individual User to Group</div>
+              <input id="edit-member-id" type="hidden" value="" />
+              <label class="field-lbl">User Name / Callsign
+                <input id="new-member-name" class="text-input" type="text" placeholder="e.g., Mike, Sarah, Dad" maxlength="28" required />
+              </label>
+              <div class="two-col-form" style="margin-top:7px;">
+                <label class="field-lbl">Skill / Run Color
+                  <select id="new-member-skill" class="route-select" style="margin-bottom:0;">
+                    <option value="green">● Green (Beginner)</option>
+                    <option value="blue" selected>■ Blue (Intermediate)</option>
+                    <option value="black">◆ Black (Advanced)</option>
+                    <option value="double-black">◆◆ Double Black (Expert)</option>
+                  </select>
+                </label>
+                <label class="field-lbl">Phone / Note (Optional)
+                  <input id="new-member-phone" class="text-input" type="text" placeholder="e.g., 402-555-1234" maxlength="24" />
+                </label>
+              </div>
+              <div style="margin-top:8px;">
+                <span class="field-lbl" style="display:block;margin-bottom:5px;">Marker Color</span>
+                <div id="member-color-swatches" class="color-swatches">
+                  <button type="button" class="color-swatch active" data-color="#ec4899" style="background:#ec4899" title="Pink"></button>
+                  <button type="button" class="color-swatch" data-color="#8b5cf6" style="background:#8b5cf6" title="Violet"></button>
+                  <button type="button" class="color-swatch" data-color="#06b6d4" style="background:#06b6d4" title="Cyan"></button>
+                  <button type="button" class="color-swatch" data-color="#10b981" style="background:#10b981" title="Emerald"></button>
+                  <button type="button" class="color-swatch" data-color="#f97316" style="background:#f97316" title="Blaze Orange"></button>
+                  <button type="button" class="color-swatch" data-color="#eab308" style="background:#eab308" title="Gold"></button>
+                </div>
+              </div>
+              <label class="field-lbl" style="margin-top:8px;display:block;">Mountain Zone (for Simulator)
+                <select id="new-member-route" class="route-select" style="margin-bottom:8px;margin-top:3px;" aria-label="Starting territory"></select>
+              </label>
               <div class="tracker-btn-row">
-                <button type="submit" class="btn-primary" style="padding:8px 12px;font-size:12px;">Add &amp; Track</button>
+                <button type="submit" id="btn-submit-member" class="btn-primary" style="padding:8px 12px;font-size:12px;">Save User &amp; Track</button>
                 <button type="button" id="btn-cancel-add-member" class="btn-secondary" style="padding:8px 10px;">Cancel</button>
               </div>
             </form>
@@ -470,6 +520,62 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- JOIN / CREATE SKI GROUP & USER PROFILE MODAL (SAFEHUNT STYLE) -->
+  <div id="group-profile-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gp-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="gp-modal-title">⛷ Ski Group &amp; User Info</h2>
+          <p>Enter your name, marker color, and ski group name or code</p>
+        </div>
+        <button id="btn-close-gp-modal" class="close-x" aria-label="Close">×</button>
+      </div>
+
+      <form id="group-profile-form" style="display:flex;flex-direction:column;gap:11px;">
+        <label class="field-lbl">Your Name / Callsign
+          <input id="gp-user-name" class="text-input" type="text" maxlength="24" placeholder="e.g., Eli, Dad, Mike, Sarah" required />
+        </label>
+
+        <div>
+          <span class="field-lbl" style="display:block;margin-bottom:5px;">Your Marker Color</span>
+          <div id="gp-color-swatches" class="color-swatches">
+            <button type="button" class="color-swatch active" data-color="#0284c7" style="background:#0284c7" title="Alpine Blue"></button>
+            <button type="button" class="color-swatch" data-color="#f97316" style="background:#f97316" title="Blaze Orange"></button>
+            <button type="button" class="color-swatch" data-color="#22c55e" style="background:#22c55e" title="Neon Green"></button>
+            <button type="button" class="color-swatch" data-color="#ec4899" style="background:#ec4899" title="Magenta"></button>
+            <button type="button" class="color-swatch" data-color="#8b5cf6" style="background:#8b5cf6" title="Violet"></button>
+            <button type="button" class="color-swatch" data-color="#eab308" style="background:#eab308" title="Gold"></button>
+          </div>
+        </div>
+
+        <label class="field-lbl">Ski Group Name
+          <input id="gp-group-name" class="text-input" type="text" maxlength="32" placeholder="e.g., Winter Park Crew, Family Trip" required />
+        </label>
+
+        <div class="field-lbl">
+          <span>Ski Group Code</span>
+          <div style="display:flex;gap:6px;margin-top:4px;">
+            <input id="gp-group-code" class="text-input" type="text" maxlength="24" placeholder="e.g., POWDER-42" required style="flex:1;" />
+            <button id="gp-random-code-btn" class="btn-secondary" type="button">Random</button>
+          </div>
+          <small style="color:#94a3b8;font-size:11px;display:block;margin-top:4px;">Everyone who enters the same group code joins the same ski group &amp; chat.</small>
+        </div>
+
+        <div class="segmented" style="margin-bottom:0;">
+          <button type="button" id="gp-action-edit" class="seg-btn active">Update Current Group</button>
+          <button type="button" id="gp-action-create" class="seg-btn">Create / Join New Group</button>
+        </div>
+
+        <label class="perm-check">
+          <input id="gp-start-gps-check" type="checkbox" />
+          <span>Turn <strong>Live GPS tracking ON</strong> right away (removes demo skiers)</span>
+        </label>
+
+        <button class="btn-primary" type="submit" style="padding:11px 14px;">Save Group &amp; User Info</button>
+      </form>
+    </div>
   </div>
 
   <!-- SHARE & DISTRIBUTE APP MODAL -->

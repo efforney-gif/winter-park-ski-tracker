@@ -13,9 +13,22 @@ window.WPGroup = (() => {
   }
 
   function genGroupCode(name) {
-    const prefix = (name || 'WP').replace(/[^a-zA-Z]/g, '').slice(0, 2).toUpperCase() || 'WP';
-    const num = Math.floor(1000 + Math.random() * 9000);
+    const words = ['POWDER', 'PARSENN', 'JANE', 'CIRQUE', 'ZEPHYR', 'ALPINE', 'GONDOLA', 'GLADE', 'SUMMIT'];
+    const cleanWord = (name || '').replace(/[^a-zA-Z]/g, '').slice(0, 6).toUpperCase();
+    const prefix = cleanWord.length >= 3 ? cleanWord : words[Math.floor(Math.random() * words.length)];
+    const num = Math.floor(10 + Math.random() * 89);
     return `${prefix}-${num}`;
+  }
+
+  function generateRandomSkiCode() {
+    const words = ['POWDER', 'PARSENN', 'JANE', 'CIRQUE', 'ZEPHYR', 'ALPINE', 'MOGUL', 'GLADE', 'SUMMIT'];
+    const word = words[Math.floor(Math.random() * words.length)];
+    const num = Math.floor(10 + Math.random() * 89);
+    return `${word}-${num}`;
+  }
+
+  function normalizeCode(raw) {
+    return String(raw || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
   }
 
   function nowTimeStr() {
@@ -108,7 +121,13 @@ window.WPGroup = (() => {
   const root = {
     groups: [],
     activeGroupId: null,
-    hideDemoUsers: false
+    hideDemoUsers: false,
+    profile: {
+      name: '',
+      initials: 'ME',
+      color: '#0284c7',
+      skill: 'blue'
+    }
   };
 
   // Backwards-compatible live facade reflecting the currently active group
@@ -117,6 +136,7 @@ window.WPGroup = (() => {
     activeGroupId: null,
     activeGroupName: '',
     hideDemoUsers: false,
+    profile: root.profile,
     masterEnabled: true,
     showTrails: true,
     groupCode: 'WP-7429',
@@ -157,6 +177,7 @@ window.WPGroup = (() => {
     state.activeGroupId = g ? g.id : null;
     state.activeGroupName = g ? g.name : '';
     state.hideDemoUsers = root.hideDemoUsers;
+    state.profile = root.profile;
     state.masterEnabled = g ? g.masterEnabled : false;
     state.showTrails = g ? g.showTrails : true;
     state.groupCode = g ? g.code : '';
@@ -308,6 +329,7 @@ window.WPGroup = (() => {
     try {
       const payload = {
         activeGroupId: root.activeGroupId,
+        profile: root.profile,
         groups: root.groups.map(g => ({
           id: g.id,
           name: g.name,
@@ -321,6 +343,8 @@ window.WPGroup = (() => {
             name: m.name,
             initials: m.initials,
             color: m.color,
+            skill: m.skill || 'blue',
+            phone: m.phone || '',
             isDemo: isDemoMember(m),
             trackingEnabled: m.trackingEnabled,
             routeId: m.routeId,
@@ -343,6 +367,15 @@ window.WPGroup = (() => {
       if (raw) loaded = JSON.parse(raw);
     } catch (_) {}
 
+    if (loaded && loaded.profile) {
+      root.profile = {
+        name: loaded.profile.name || '',
+        initials: loaded.profile.name ? makeInitials(loaded.profile.name) : 'ME',
+        color: loaded.profile.color || '#0284c7',
+        skill: loaded.profile.skill || 'blue'
+      };
+    }
+
     if (loaded && Array.isArray(loaded.groups) && loaded.groups.length) {
       root.groups = loaded.groups.map(g => ({
         ...g,
@@ -350,6 +383,8 @@ window.WPGroup = (() => {
         messages: Array.isArray(g.messages) ? g.messages : [],
         members: (g.members || []).map(m => ({
           ...m,
+          skill: m.skill || 'blue',
+          phone: m.phone || '',
           isDemo: isDemoMember(m),
           trailSvg: [],
           trailGps: [],
@@ -380,11 +415,86 @@ window.WPGroup = (() => {
     emit();
   }
 
+  // === PROFILE & SAFE-HUNT-STYLE JOIN/CREATE GROUP ACTIONS ===
+  function updateProfile({ name, color, skill }) {
+    const clean = (name !== undefined ? String(name).trim() : root.profile.name);
+    root.profile = {
+      name: clean,
+      initials: clean ? makeInitials(clean) : 'ME',
+      color: color || root.profile.color || '#0284c7',
+      skill: skill || root.profile.skill || 'blue'
+    };
+    saveState();
+    emit();
+    return root.profile;
+  }
+
+  function joinOrConfigureGroup({ userName, userColor, userSkill, groupName, groupCode, mode = 'auto' }) {
+    if (userName !== undefined || userColor !== undefined || userSkill !== undefined) {
+      updateProfile({ name: userName, color: userColor, skill: userSkill });
+    }
+
+    const cleanName = (groupName || '').trim();
+    const cleanCode = normalizeCode(groupCode) || genGroupCode(cleanName);
+
+    // Edit current group in place when mode === 'edit'
+    if (mode === 'edit') {
+      const cur = getActiveGroup();
+      if (cur) {
+        if (cleanName) cur.name = cleanName;
+        if (cleanCode) cur.code = cleanCode;
+        saveState();
+        emit();
+        return { group: cur, action: 'updated' };
+      }
+    }
+
+    // Check if a group with this exact code or name already exists
+    const existingByCode = root.groups.find(g => normalizeCode(g.code) === cleanCode);
+    if (existingByCode && mode !== 'create') {
+      if (cleanName) existingByCode.name = cleanName;
+      root.activeGroupId = existingByCode.id;
+      saveState();
+      emit();
+      return { group: existingByCode, action: 'joined' };
+    }
+
+    // Create a brand new ski group with the user's entered name & code
+    const finalName = cleanName || `Ski Group ${cleanCode}`;
+    const newGroup = {
+      id: 'grp-' + Date.now().toString(36),
+      name: finalName,
+      code: cleanCode,
+      masterEnabled: true,
+      showTrails: true,
+      meetupId: null,
+      unreadCount: 0,
+      members: [],
+      messages: [
+        {
+          id: 'sys-' + Date.now().toString(36),
+          senderId: 'system',
+          senderName: 'Group Ready',
+          isSystem: true,
+          text: `${root.profile.name || 'You'} opened "${finalName}" (Code: ${cleanCode})`,
+          timeStr: nowTimeStr(),
+          location: null
+        }
+      ]
+    };
+
+    root.groups.push(newGroup);
+    root.activeGroupId = newGroup.id;
+    saveState();
+    emit();
+    return { group: newGroup, action: 'created' };
+  }
+
   // === MULTI-GROUP ACTIONS ===
-  function createGroup({ name, initialRouteId = 'frontside-cruise', seedMemberName = '' }) {
+  function createGroup({ name, code = '', initialRouteId = 'frontside-cruise', seedMemberName = '' }) {
     const clean = (name || '').trim();
     if (!clean) return null;
-    const code = genGroupCode(clean);
+    const finalCode = normalizeCode(code) || genGroupCode(clean);
     const id = 'grp-' + Date.now().toString(36);
     const members = [];
 
@@ -394,6 +504,9 @@ window.WPGroup = (() => {
         name: seedMemberName.trim(),
         initials: makeInitials(seedMemberName.trim()),
         color: MEMBER_COLORS[0],
+        skill: 'blue',
+        phone: '',
+        isDemo: false,
         trackingEnabled: true,
         routeId: initialRouteId,
         stepIdx: 1,
@@ -411,7 +524,7 @@ window.WPGroup = (() => {
     const newGroup = {
       id,
       name: clean,
-      code,
+      code: finalCode,
       masterEnabled: true,
       showTrails: true,
       meetupId: null,
@@ -425,7 +538,7 @@ window.WPGroup = (() => {
           senderInitials: 'WP',
           senderColor: '#0284c7',
           isSystem: true,
-          text: `Created "${clean}" · Share invite code ${code} with your ski crew!`,
+          text: `Created "${clean}" · Share invite code ${finalCode} with your ski crew!`,
           timeStr: nowTimeStr(),
           location: null
         }
@@ -544,7 +657,7 @@ window.WPGroup = (() => {
     emit();
   }
 
-  function addMember({ name, routeId = 'frontside-cruise', color = null }) {
+  function addMember({ name, routeId = 'frontside-cruise', color = null, skill = 'blue', phone = '' }) {
     const g = getActiveGroup();
     const clean = (name || '').trim();
     if (!g || !clean) return null;
@@ -556,6 +669,9 @@ window.WPGroup = (() => {
       name: clean,
       initials: makeInitials(clean),
       color: chosenColor,
+      skill: skill || 'blue',
+      phone: (phone || '').trim(),
+      isDemo: false,
       trackingEnabled: true,
       routeId,
       stepIdx: 1,
@@ -582,6 +698,25 @@ window.WPGroup = (() => {
     saveState();
     emit();
     return newMember;
+  }
+
+  function updateMember(memberId, { name, color, skill, phone, routeId }) {
+    const g = getActiveGroup();
+    if (!g) return null;
+    const m = g.members.find(x => x.id === memberId);
+    if (!m) return null;
+    if (name && name.trim()) {
+      m.name = name.trim();
+      m.initials = makeInitials(m.name);
+    }
+    if (color) m.color = color;
+    if (skill) m.skill = skill;
+    if (phone !== undefined) m.phone = String(phone).trim();
+    if (routeId) m.routeId = routeId;
+    m.isDemo = false; // Once customized by user, treat as a real member
+    saveState();
+    emit();
+    return m;
   }
 
   function removeMember(memberId) {
@@ -628,9 +763,9 @@ window.WPGroup = (() => {
     const msg = {
       id: 'msg-' + Date.now().toString(36),
       senderId: 'me',
-      senderName: 'You',
-      senderInitials: 'ME',
-      senderColor: '#0284c7',
+      senderName: root.profile.name || 'You',
+      senderInitials: root.profile.initials || 'ME',
+      senderColor: root.profile.color || '#0284c7',
       isMe: true,
       text: clean,
       timeStr: nowTimeStr(),
@@ -730,8 +865,11 @@ window.WPGroup = (() => {
   return {
     state,
     MEMBER_COLORS,
+    generateRandomSkiCode,
     init,
     onUpdate,
+    updateProfile,
+    joinOrConfigureGroup,
     createGroup,
     selectGroup,
     deleteGroup,
@@ -741,6 +879,7 @@ window.WPGroup = (() => {
     setAllMembersTracking,
     setShowTrails,
     addMember,
+    updateMember,
     removeMember,
     setMeetup,
     sendMessage,
